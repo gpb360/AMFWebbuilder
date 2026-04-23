@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { Data } from "@measured/puck";
+import type { Data } from "@puckeditor/core";
 import { auditPage } from "@/lib/seo-checks";
 import type { SeoFinding } from "@/lib/seo-types";
 

@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Puck, type Data, type Viewports } from "@measured/puck";
-import "@measured/puck/puck.css";
+import { Puck, type Data, type Viewports } from "@puckeditor/core";
+import "@puckeditor/core/puck.css";
 import { puckConfig } from "@/lib/puck-config";
 import { puckOverrides } from "./puck-overrides";
 import { SeoPanel, SeoScoreButton } from "./seo-panel";

@@ -1,4 +1,4 @@
-import type { ObjectField } from "@measured/puck";
+import type { ObjectField } from "@puckeditor/core";
 import { ColorField } from "@/components/fields/ColorField";
 import { FontField } from "@/components/fields/FontField";
 import { SliderField } from "@/components/fields/SliderField";

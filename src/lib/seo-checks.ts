@@ -6,7 +6,7 @@
  * Heavy / contextual reasoning goes through the /analyze-seo Claude route.
  */
 
-import type { Data } from "@measured/puck";
+import type { Data } from "@puckeditor/core";
 import type {
   PageSeo,
   SeoAuditResult,

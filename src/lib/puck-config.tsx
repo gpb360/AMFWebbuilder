@@ -1,4 +1,4 @@
-import type { Config } from "@measured/puck";
+import type { Config } from "@puckeditor/core";
 import { Hero, type HeroProps } from "@/components/blocks/Hero";
 import { HowItWorks, type HowItWorksProps } from "@/components/blocks/HowItWorks";
 import { WhyCardoor, type WhyCardoorProps } from "@/components/blocks/WhyCardoor";
@@ -853,6 +853,11 @@ export const puckConfig: Config<Components, RootProps> = {
 
     Header: {
       label: "Header (site nav)",
+      // Prevent demo-day accidents: the Header defines the site's
+      // primary navigation. A stray click on its trash icon while
+      // the designer is exploring would nuke the whole top bar and
+      // force a rebuild mid-demo. Editing props stays enabled.
+      permissions: { delete: false, duplicate: false },
       fields: {
         logoText: { type: "text", contentEditable: true },
         logoImage: {
@@ -904,6 +909,9 @@ export const puckConfig: Config<Components, RootProps> = {
 
     Footer: {
       label: "Footer",
+      // Same rationale as Header — footers are site chrome, not
+      // disposable content. Lock delete/duplicate but leave edit.
+      permissions: { delete: false, duplicate: false },
       fields: {
         brandText: { type: "text", contentEditable: true },
         brandTagline: { type: "textarea", contentEditable: true },

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import type { Metadata } from "next";
-import type { Data } from "@measured/puck";
+import type { Data } from "@puckeditor/core";
 import { prisma } from "@/lib/db";
 import { PageRenderer } from "@/components/PageRenderer";
 import { AbClickTracker } from "@/components/AbClickTracker";

@@ -1,6 +1,6 @@
 "use client";
 
-import type { Overrides } from "@measured/puck";
+import type { Overrides } from "@puckeditor/core";
 import { BLOCK_ICON } from "@/lib/block-icons";
 import { puckConfig } from "@/lib/puck-config";
 

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import type { Data } from "@measured/puck";
+import type { Data } from "@puckeditor/core";
 import { prisma } from "@/lib/db";
 import { callClaudeCli, stripJsonFences } from "@/lib/claude-cli";
 import type { PageSeo } from "@/lib/seo-types";
