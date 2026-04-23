@@ -26,6 +26,18 @@ import { ImageField } from "@/components/fields/ImageField";
 import { IconField } from "@/components/fields/IconField";
 import { appearanceField, appearanceDefault } from "@/lib/appearance-field";
 
+// Puck's `root` holds page-level props that aren't tied to any block. We
+// use it for SEO metadata — the designer edits these in the sidebar when
+// nothing is selected, and the save route mirrors root.props into the
+// Page.seo column so API routes can read it without unwrapping Puck JSON.
+export type RootProps = {
+  seoTitle?: string;
+  seoDescription?: string;
+  seoOgImage?: string;
+  seoCanonical?: string;
+  seoNoindex?: boolean;
+};
+
 type Components = {
   Hero: HeroProps;
   HowItWorks: HowItWorksProps;
@@ -74,7 +86,48 @@ const titleSizeField = {
   ),
 };
 
-export const puckConfig: Config<Components> = {
+export const puckConfig: Config<Components, RootProps> = {
+  root: {
+    fields: {
+      seoTitle: {
+        type: "text",
+        label: "SEO · Page title (<title>)",
+      },
+      seoDescription: {
+        type: "textarea",
+        label: "SEO · Meta description",
+      },
+      seoOgImage: {
+        type: "custom",
+        label: "SEO · Social share image (OG)",
+        render: ({ value, onChange }) => (
+          <ImageField
+            value={typeof value === "string" ? value : ""}
+            onChange={(v) => onChange(v)}
+          />
+        ),
+      },
+      seoCanonical: {
+        type: "text",
+        label: "SEO · Canonical URL",
+      },
+      seoNoindex: {
+        type: "radio",
+        label: "SEO · Search engine indexing",
+        options: [
+          { label: "Indexable (default)", value: false },
+          { label: "Hide from search engines (noindex)", value: true },
+        ],
+      },
+    },
+    defaultProps: {
+      seoTitle: "",
+      seoDescription: "",
+      seoOgImage: "",
+      seoCanonical: "",
+      seoNoindex: false,
+    },
+  },
   categories: {
     structure: {
       title: "Structure",

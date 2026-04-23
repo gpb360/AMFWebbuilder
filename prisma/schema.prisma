@@ -12,7 +12,46 @@ model Page {
   title         String
   draftData     String
   publishedData String?
+  // SEO metadata as serialized JSON — matches PageSeo in src/lib/seo-types.ts.
+  // Mirrored from Puck root.props on save so analyze/lint routes don't have
+  // to unwrap the Puck data envelope.
+  seo           String?
   publishedAt   DateTime?
   updatedAt     DateTime  @updatedAt
   createdAt     DateTime  @default(now())
+  variants      Variant[]
+}
+
+/// Post-hoc A/B variant on a published page. If any variants exist with
+/// weight > 0 and publishedAt set, the public page renderer will bucket
+/// visitors across them instead of serving Page.publishedData directly.
+model Variant {
+  id          String    @id @default(cuid())
+  pageSlug    String
+  label       String
+  content     String    // JSON of Puck Data (root + content), mirrors publishedData shape
+  weight      Int       @default(50)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  page        Page      @relation(fields: [pageSlug], references: [slug], onDelete: Cascade)
+  events      Event[]
+
+  @@index([pageSlug])
+}
+
+/// Impression or conversion event, bucketed by the visitor's ab_bucket
+/// cookie. Kept append-only and intentionally minimal — no PII, no IP.
+model Event {
+  id             String   @id @default(cuid())
+  variantId      String
+  pageSlug       String
+  kind           String   // "impression" | "conversion"
+  conversionType String?  // "cta_click" | "form_submit" | null for impressions
+  bucketKey      String
+  createdAt      DateTime @default(now())
+  variant        Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([pageSlug, createdAt])
+  @@index([variantId])
 }

@@ -8,9 +8,9 @@
  * than letting hallucinated props corrupt a page.
  */
 
-import { spawn } from "node:child_process";
 import type { SimplifiedFigmaNode } from "./figma";
 import { DEFAULT_APPEARANCE, type Appearance } from "./appearance";
+import { callClaudeCli, stripJsonFences } from "./claude-cli";
 
 export type TranslatedBlock = {
   type: string;
@@ -96,103 +96,6 @@ Your output is consumed by code that writes directly to a database, so:
 - If you cannot translate a section, skip it rather than inventing.
 - Every block type must appear in the allowed list. Every block needs an id.`;
 
-type ClaudeCliEnvelope = {
-  type?: string;
-  subtype?: string;
-  result?: string;
-  is_error?: boolean;
-  session_id?: string;
-  model?: string;
-};
-
-/**
- * Shell out to the `claude` CLI. Uses whichever Claude Code login the local
- * user is signed in with (Pro/Team/Enterprise subscription) — no API key
- * required. Returns the model's raw text output.
- *
- * Falls back through the caller to ANTHROPIC_API_KEY if the CLI is missing
- * or not authenticated.
- */
-function callClaudeCli(
-  prompt: string,
-  model: string,
-  timeoutMs: number = 120_000
-): Promise<{ text: string; model: string }> {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(
-      "claude",
-      [
-        "-p",
-        "--output-format",
-        "json",
-        "--model",
-        model,
-        // Defense in depth: this is a pure text-in, text-out translation.
-        // No tool access needed and we don't want stray tool calls mutating
-        // the user's repo or polluting the response.
-        "--disallowedTools",
-        "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read,Grep,Glob",
-      ],
-      {
-        shell: process.platform === "win32",
-        windowsHide: true,
-      }
-    );
-
-    let stdout = "";
-    let stderr = "";
-    let settled = false;
-
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      proc.kill();
-      reject(new Error(`claude CLI timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-
-    proc.stdout.on("data", (d) => {
-      stdout += d.toString();
-    });
-    proc.stderr.on("data", (d) => {
-      stderr += d.toString();
-    });
-    proc.on("error", (e) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(e);
-    });
-    proc.on("close", (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (code !== 0) {
-        return reject(
-          new Error(
-            `claude CLI exited with code ${code}${stderr ? `: ${stderr.trim().slice(0, 300)}` : ""}`
-          )
-        );
-      }
-      try {
-        const env = JSON.parse(stdout) as ClaudeCliEnvelope;
-        if (env.is_error || !env.result) {
-          return reject(
-            new Error(`claude CLI returned error envelope: ${stdout.slice(0, 300)}`)
-          );
-        }
-        resolve({ text: env.result, model: env.model ?? model });
-      } catch {
-        // Not JSON — plain text fallback (older CLI versions).
-        if (stdout.trim()) resolve({ text: stdout, model });
-        else reject(new Error("claude CLI returned empty output"));
-      }
-    });
-
-    proc.stdin.write(prompt);
-    proc.stdin.end();
-  });
-}
-
 type AnthropicMessage = {
   role: "user";
   content: Array<
@@ -206,12 +109,6 @@ type AnthropicResponse = {
   model?: string;
   error?: { message?: string };
 };
-
-function stripJsonFences(raw: string): string {
-  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-  if (fenced) return fenced[1].trim();
-  return raw.trim();
-}
 
 function sanitizeBlock(
   raw: unknown,
@@ -339,7 +236,7 @@ export async function translateFigmaToBlocks(params: {
   if (preferCli) {
     try {
       const full = `${SYSTEM_PROMPT}\n\n---\n\n${prompt}`;
-      const r = await callClaudeCli(full, model);
+      const r = await callClaudeCli(full, { model });
       text = r.text;
       usedModel = r.model;
       usedVia = "cli";

@@ -5,6 +5,7 @@ import { Puck, type Data, type Viewports } from "@measured/puck";
 import "@measured/puck/puck.css";
 import { puckConfig } from "@/lib/puck-config";
 import { puckOverrides } from "./puck-overrides";
+import { SeoPanel, SeoScoreButton } from "./seo-panel";
 
 const viewports: Viewports = [
   { width: 375, height: "auto", icon: "Smartphone", label: "Mobile" },
@@ -29,6 +30,9 @@ export function Editor({
   const [lastPublish, setLastPublish] = useState(publishedAt);
   const [publishing, setPublishing] = useState(false);
   const [hasUnpublished, setHasUnpublished] = useState(false);
+  const [seoOpen, setSeoOpen] = useState(false);
+  // Reactive copy of Puck data so the SEO score updates live as the user edits.
+  const [liveData, setLiveData] = useState<Data>(initialData);
 
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestData = useRef<Data>(initialData);
@@ -49,6 +53,7 @@ export function Editor({
   const onChange = useCallback(
     (data: Data) => {
       latestData.current = data;
+      setLiveData(data);
       setStatus("dirty");
       setHasUnpublished(true);
       if (debounce.current) clearTimeout(debounce.current);
@@ -125,6 +130,20 @@ export function Editor({
         <a href="/studio/blocks" target="_blank" rel="noreferrer">
           Block gallery ↗
         </a>
+        <SeoScoreButton
+          slug={slug}
+          data={liveData}
+          isOpen={seoOpen}
+          onClick={() => setSeoOpen((v) => !v)}
+        />
+        <a
+          href={`/studio/${slug}/variants`}
+          className="btn btn-ghost"
+          style={{ fontSize: 12, padding: "5px 12px" }}
+          title="A/B test this page — create variants, view analytics, pick a winner"
+        >
+          Experiments
+        </a>
         <button type="button" className="signout" onClick={signOut}>
           Sign out
         </button>
@@ -153,6 +172,13 @@ export function Editor({
         onPublish={publishNow}
         viewports={viewports}
         overrides={puckOverrides}
+      />
+      <SeoPanel
+        slug={slug}
+        pageTitle={title}
+        data={liveData}
+        open={seoOpen}
+        onClose={() => setSeoOpen(false)}
       />
     </>
   );
