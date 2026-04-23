@@ -117,25 +117,63 @@ function validateSuggestions(
   raw: unknown,
   knownBlockIds: Set<string>
 ): AnalyzeSuggestion[] {
-  if (!raw || typeof raw !== "object") return [];
-  const obj = raw as ClaudeResponse;
-  if (!Array.isArray(obj.suggestions)) return [];
+  // Accept either `{ suggestions: [...] }` OR a bare top-level array, so
+  // minor shape drift from Claude doesn't zero us out.
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) list = raw;
+  else if (raw && typeof raw === "object") {
+    const obj = raw as ClaudeResponse & { results?: unknown; items?: unknown };
+    if (Array.isArray(obj.suggestions)) list = obj.suggestions as unknown[];
+    else if (Array.isArray(obj.results)) list = obj.results as unknown[];
+    else if (Array.isArray(obj.items)) list = obj.items as unknown[];
+  }
+
   const out: AnalyzeSuggestion[] = [];
-  for (const s of obj.suggestions) {
+  for (const s of list) {
     if (!s || typeof s !== "object") continue;
     const r = s as Record<string, unknown>;
-    const priority =
-      r.priority === "high" || r.priority === "med" || r.priority === "low"
-        ? r.priority
-        : "med";
-    const change = typeof r.change === "string" ? r.change.trim() : "";
-    const reason = typeof r.reason === "string" ? r.reason.trim() : "";
-    if (!change || !reason) continue;
 
-    // Only keep targetBlock if it actually points to a real block in the
-    // page. Otherwise drop it so the UI doesn't render a dead "Jump" link.
+    // Priority: anything that starts with h/m/l maps; otherwise default to med.
+    const rawPri = typeof r.priority === "string" ? r.priority.toLowerCase() : "";
+    const priority: AnalyzeSuggestion["priority"] = rawPri.startsWith("h")
+      ? "high"
+      : rawPri.startsWith("l")
+      ? "low"
+      : "med";
+
+    // Be lenient about field names — some models return `suggestion`,
+    // `recommendation`, `description`, etc. instead of `change`.
+    const change =
+      typeof r.change === "string"
+        ? r.change.trim()
+        : typeof r.suggestion === "string"
+        ? (r.suggestion as string).trim()
+        : typeof r.recommendation === "string"
+        ? (r.recommendation as string).trim()
+        : typeof r.description === "string"
+        ? (r.description as string).trim()
+        : "";
+
+    const reason =
+      typeof r.reason === "string"
+        ? r.reason.trim()
+        : typeof r.rationale === "string"
+        ? (r.rationale as string).trim()
+        : typeof r.why === "string"
+        ? (r.why as string).trim()
+        : // Accept suggestions without a reason — synthesize a placeholder
+          // so the suggestion still surfaces. Better to show an imperfect
+          // suggestion than to black-hole useful advice.
+          "(no rationale returned)";
+
+    if (!change) continue;
+
     const rawTarget =
-      typeof r.targetBlock === "string" ? r.targetBlock.trim() : "";
+      typeof r.targetBlock === "string"
+        ? r.targetBlock.trim()
+        : typeof r.block === "string"
+        ? (r.block as string).trim()
+        : "";
     const targetBlock =
       rawTarget && knownBlockIds.has(rawTarget) ? rawTarget : undefined;
 
