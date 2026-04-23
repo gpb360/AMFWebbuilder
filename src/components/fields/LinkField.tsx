@@ -1,7 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePuck } from "@measured/puck";
+
+type LinkMode = "none" | "section" | "external";
+
+function inferMode(v: string): LinkMode {
+  if (!v) return "none";
+  return v.startsWith("#") ? "section" : "external";
+}
 
 /**
  * Smart link picker. Replaces a plain text input for any `href` field so
@@ -32,28 +39,48 @@ export function LinkField({
   ]);
 
   const current = typeof value === "string" ? value : "";
-  const initialMode: "none" | "section" | "external" = current
-    ? current.startsWith("#")
-      ? "section"
-      : "external"
-    : "none";
-  const [mode, setMode] = useState<"none" | "section" | "external">(initialMode);
 
-  // Keep internal mode in sync if the value changes externally (e.g. undo).
-  // useState init only runs once, so react to prop changes here:
-  const liveMode = current
-    ? current.startsWith("#")
-      ? "section"
-      : "external"
-    : "none";
-  const effectiveMode = mode === liveMode ? mode : liveMode;
+  // `mode` is the source of truth for which tab the user is on. It's
+  // initialised from the current value once, then only changes via user
+  // clicks — NOT by re-deriving from value on every render, because that
+  // would clobber the user's choice when we clear the value on tab swap.
+  const [mode, setMode] = useState<LinkMode>(() => inferMode(current));
 
-  const setModeAndValue = (next: "none" | "section" | "external") => {
+  // If the value changes from outside this component (undo/redo, programmatic
+  // reset, initial hydration with a pre-seeded value), resync the mode so
+  // the UI matches. We detect "external" changes by tracking the last
+  // value WE wrote and only re-syncing when the incoming value differs.
+  const lastWritten = useRef<string>(current);
+  useEffect(() => {
+    if (current !== lastWritten.current) {
+      setMode(inferMode(current));
+      lastWritten.current = current;
+    }
+  }, [current]);
+
+  const write = (v: string) => {
+    lastWritten.current = v;
+    onChange(v);
+  };
+
+  const setModeAndValue = (next: LinkMode) => {
     setMode(next);
-    if (next === "none") onChange("");
-    else if (next === "section")
-      onChange(sections.length > 0 ? `#${sections[0].id}` : "");
-    else onChange(current.startsWith("#") ? "" : current);
+    if (next === "none") {
+      write("");
+    } else if (next === "section") {
+      // Only rewrite if the current value isn't already a section ref.
+      // Preserves the user's existing selection when they toggle tabs.
+      if (!current.startsWith("#")) {
+        write(sections.length > 0 ? `#${sections[0].id}` : "");
+      }
+    } else {
+      // Switching to URL mode: if we were holding a section ref, blank
+      // the value so the URL input starts empty. Otherwise keep whatever
+      // URL was already typed.
+      if (current.startsWith("#")) {
+        write("");
+      }
+    }
   };
 
   return (
@@ -74,7 +101,7 @@ export function LinkField({
             key={m}
             type="button"
             role="radio"
-            aria-checked={effectiveMode === m}
+            aria-checked={mode === m}
             onClick={() => setModeAndValue(m)}
             style={{
               flex: 1,
@@ -85,13 +112,13 @@ export function LinkField({
               border: "none",
               borderRadius: 4,
               background:
-                effectiveMode === m ? "var(--puck-color-white, #fff)" : "transparent",
+                mode === m ? "var(--puck-color-white, #fff)" : "transparent",
               color:
-                effectiveMode === m
+                mode === m
                   ? "var(--puck-color-grey-02, #000)"
                   : "var(--puck-color-grey-05, #666)",
               boxShadow:
-                effectiveMode === m ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
+                mode === m ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
               cursor: "pointer",
             }}
           >
@@ -100,7 +127,7 @@ export function LinkField({
         ))}
       </div>
 
-      {effectiveMode === "section" &&
+      {mode === "section" &&
         (sections.length === 0 ? (
           <div
             style={{
@@ -117,7 +144,7 @@ export function LinkField({
         ) : (
           <select
             value={current.startsWith("#") ? current.slice(1) : ""}
-            onChange={(e) => onChange(`#${e.target.value}`)}
+            onChange={(e) => write(`#${e.target.value}`)}
             style={{
               width: "100%",
               padding: "8px 10px",
@@ -138,11 +165,11 @@ export function LinkField({
           </select>
         ))}
 
-      {effectiveMode === "external" && (
+      {mode === "external" && (
         <input
           type="url"
           value={current}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => write(e.target.value)}
           placeholder="https://..."
           style={{
             width: "100%",
@@ -155,7 +182,7 @@ export function LinkField({
         />
       )}
 
-      {effectiveMode === "none" && (
+      {mode === "none" && (
         <div
           style={{
             fontSize: 11,
