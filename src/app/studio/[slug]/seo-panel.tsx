@@ -429,6 +429,62 @@ function FindingRow({ finding }: { finding: SeoFinding }) {
   );
 }
 
+/**
+ * Scroll the Puck iframe's rendered content to the block with the given
+ * id and pulse-highlight it. Falls back gracefully if Puck's DOM surface
+ * changes shape — we try three selector variants before giving up.
+ */
+function jumpToBlock(blockId: string) {
+  // Puck renders the page preview inside an iframe; the data attributes
+  // Puck adds to each block wrapper differ by version, so try a few.
+  const iframe = document.querySelector<HTMLIFrameElement>(
+    'iframe[id^="preview-frame"], iframe.puck-preview, iframe'
+  );
+  const doc = iframe?.contentDocument;
+  if (!doc) return;
+
+  // Try Puck's data attributes first; fall back to looking for any
+  // element whose rendered HTML id happens to match (some wrappers use
+  // the block id as an HTML id).
+  const candidates = [
+    `[data-puck-dnd="${CSS.escape(blockId)}"]`,
+    `[data-rfd-draggable-id="${CSS.escape(blockId)}"]`,
+    `[data-puck-dropzone-item="${CSS.escape(blockId)}"]`,
+    `#${CSS.escape(blockId)}`,
+  ];
+  let target: Element | null = null;
+  for (const sel of candidates) {
+    target = doc.querySelector(sel);
+    if (target) break;
+  }
+  if (!target) return;
+
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+
+  // Inject a short pulse style into the iframe doc once, reuse on each jump.
+  const styleId = "cardoor-jump-pulse";
+  if (!doc.getElementById(styleId)) {
+    const style = doc.createElement("style");
+    style.id = styleId;
+    style.textContent = `
+      @keyframes cardoor-jump-pulse {
+        0% { box-shadow: 0 0 0 0 rgba(0,104,96,0.55); outline: 3px solid rgba(0,104,96,0.8); }
+        100% { box-shadow: 0 0 0 16px rgba(0,104,96,0); outline: 3px solid rgba(0,104,96,0); }
+      }
+      .cardoor-jump-flash {
+        animation: cardoor-jump-pulse 1.4s ease-out;
+        outline-offset: 2px;
+      }
+    `;
+    doc.head.appendChild(style);
+  }
+  target.classList.remove("cardoor-jump-flash");
+  // Force reflow so the class-add re-triggers the animation on repeat clicks.
+  void (target as HTMLElement).offsetWidth;
+  target.classList.add("cardoor-jump-flash");
+  window.setTimeout(() => target?.classList.remove("cardoor-jump-flash"), 1500);
+}
+
 function SuggestionRow({ suggestion }: { suggestion: Suggestion }) {
   const priTone =
     suggestion.priority === "high"
@@ -468,15 +524,23 @@ function SuggestionRow({ suggestion }: { suggestion: Suggestion }) {
           {suggestion.priority}
         </span>
         {suggestion.targetBlock && (
-          <span
+          <button
+            type="button"
+            onClick={() => jumpToBlock(suggestion.targetBlock!)}
             style={{
               fontSize: 11,
-              color: "var(--on-surface-dim)",
               fontFamily: "ui-monospace, monospace",
+              color: "var(--primary)",
+              background: "rgba(0, 104, 96, 0.08)",
+              border: "1px solid rgba(0, 104, 96, 0.25)",
+              padding: "1px 8px",
+              borderRadius: 10,
+              cursor: "pointer",
             }}
+            title="Scroll the preview to this block and flash-highlight it"
           >
-            {suggestion.targetBlock}
-          </span>
+            Jump to {suggestion.targetBlock} ↓
+          </button>
         )}
       </div>
       <div style={{ fontWeight: 600, marginBottom: 4 }}>{suggestion.change}</div>

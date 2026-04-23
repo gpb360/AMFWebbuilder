@@ -23,41 +23,48 @@ function flattenContent(data: Data): string {
 
   const visit = (block: unknown, depth: number = 0) => {
     if (!block || typeof block !== "object") return;
-    const b = block as { type?: string; props?: Record<string, unknown> };
+    const b = block as {
+      type?: string;
+      props?: Record<string, unknown>;
+    };
     if (!b.type) return;
     const props = b.props ?? {};
+    const id = typeof props.id === "string" ? props.id : "";
     const indent = "  ".repeat(depth);
+    // Every flattened line is prefixed with the block's Puck id (if any)
+    // so Claude can return it verbatim in `targetBlock` for click-to-jump.
+    const prefix = id ? `id=${id} ` : "";
     const str = (k: string) =>
       typeof props[k] === "string" ? (props[k] as string).trim() : "";
 
     switch (b.type) {
       case "Heading":
-        if (str("text")) lines.push(`${indent}[H${props.level ?? 2}] ${str("text")}`);
+        if (str("text")) lines.push(`${indent}[${prefix}H${props.level ?? 2}] ${str("text")}`);
         break;
       case "Paragraph":
-        if (str("text")) lines.push(`${indent}[P] ${str("text")}`);
+        if (str("text")) lines.push(`${indent}[${prefix}P] ${str("text")}`);
         break;
       case "Button":
-        if (str("label")) lines.push(`${indent}[CTA] ${str("label")} → ${str("href")}`);
+        if (str("label")) lines.push(`${indent}[${prefix}CTA] ${str("label")} → ${str("href")}`);
         break;
       case "Image":
-        if (str("src")) lines.push(`${indent}[IMG alt=${JSON.stringify(str("alt"))}] ${str("src")}`);
+        if (str("src")) lines.push(`${indent}[${prefix}IMG alt=${JSON.stringify(str("alt"))}] ${str("src")}`);
         break;
       case "Hero":
       case "FinalCTA":
-        if (str("eyebrow")) lines.push(`${indent}[${b.type}.eyebrow] ${str("eyebrow")}`);
-        if (str("title")) lines.push(`${indent}[${b.type}.title] ${str("title")}`);
-        if (str("lede")) lines.push(`${indent}[${b.type}.lede] ${str("lede")}`);
-        if (str("ctaLabel")) lines.push(`${indent}[${b.type}.cta] ${str("ctaLabel")}`);
+        if (str("eyebrow")) lines.push(`${indent}[${prefix}${b.type}.eyebrow] ${str("eyebrow")}`);
+        if (str("title")) lines.push(`${indent}[${prefix}${b.type}.title] ${str("title")}`);
+        if (str("lede")) lines.push(`${indent}[${prefix}${b.type}.lede] ${str("lede")}`);
+        if (str("ctaLabel")) lines.push(`${indent}[${prefix}${b.type}.cta] ${str("ctaLabel")}`);
         break;
       case "HowItWorks":
       case "WhyCardoor":
       case "Testimonials":
       case "SoldGrid":
       case "FAQ":
-        if (str("kicker")) lines.push(`${indent}[${b.type}.kicker] ${str("kicker")}`);
-        if (str("title")) lines.push(`${indent}[${b.type}.title] ${str("title")}`);
-        if (str("lede")) lines.push(`${indent}[${b.type}.lede] ${str("lede")}`);
+        if (str("kicker")) lines.push(`${indent}[${prefix}${b.type}.kicker] ${str("kicker")}`);
+        if (str("title")) lines.push(`${indent}[${prefix}${b.type}.title] ${str("title")}`);
+        if (str("lede")) lines.push(`${indent}[${prefix}${b.type}.lede] ${str("lede")}`);
         if (Array.isArray(props.steps)) {
           for (const s of props.steps as Array<{ title?: string; desc?: string }>) {
             if (s.title) lines.push(`${indent}  step: ${s.title}`);
@@ -86,7 +93,30 @@ function flattenContent(data: Data): string {
   return lines.join("\n");
 }
 
-function validateSuggestions(raw: unknown): AnalyzeSuggestion[] {
+/**
+ * Walk the data tree and collect every block id we actually have. Used
+ * to reject hallucinated targetBlock values from Claude.
+ */
+function collectBlockIds(data: Data): Set<string> {
+  const ids = new Set<string>();
+  const visit = (block: unknown) => {
+    if (!block || typeof block !== "object") return;
+    const b = block as { props?: Record<string, unknown> };
+    const id = b.props?.id;
+    if (typeof id === "string" && id) ids.add(id);
+    for (const key of ["content", "col1", "col2", "col3", "col4", "items"]) {
+      const slot = b.props?.[key];
+      if (Array.isArray(slot)) for (const c of slot) visit(c);
+    }
+  };
+  for (const block of data.content ?? []) visit(block);
+  return ids;
+}
+
+function validateSuggestions(
+  raw: unknown,
+  knownBlockIds: Set<string>
+): AnalyzeSuggestion[] {
   if (!raw || typeof raw !== "object") return [];
   const obj = raw as ClaudeResponse;
   if (!Array.isArray(obj.suggestions)) return [];
@@ -101,15 +131,16 @@ function validateSuggestions(raw: unknown): AnalyzeSuggestion[] {
     const change = typeof r.change === "string" ? r.change.trim() : "";
     const reason = typeof r.reason === "string" ? r.reason.trim() : "";
     if (!change || !reason) continue;
-    out.push({
-      priority,
-      change,
-      reason,
-      targetBlock:
-        typeof r.targetBlock === "string" ? r.targetBlock : undefined,
-    });
+
+    // Only keep targetBlock if it actually points to a real block in the
+    // page. Otherwise drop it so the UI doesn't render a dead "Jump" link.
+    const rawTarget =
+      typeof r.targetBlock === "string" ? r.targetBlock.trim() : "";
+    const targetBlock =
+      rawTarget && knownBlockIds.has(rawTarget) ? rawTarget : undefined;
+
+    out.push({ priority, change, reason, targetBlock });
   }
-  // Priority sort: high first.
   const rank = { high: 0, med: 1, low: 2 } as const;
   out.sort((a, b) => rank[a.priority] - rank[b.priority]);
   return out.slice(0, 8);
@@ -120,10 +151,12 @@ const SYSTEM_PROMPT = `You are a senior SEO + conversion analyst. You audit a si
 You receive:
 - the page's URL slug (a strong hint at what the page is FOR)
 - the page's <title> and meta description
-- a flattened list of the page's visible content, with block types labeled
+- a flattened list of the page's visible content. Each line begins with a bracketed tag that MAY include an id, like "[id=Heading-abc123 H1]" or "[id=Hero-xyz789 Hero.title]".
 
 Rules:
-- Output ONLY a JSON object: { "suggestions": [ { "priority": "high"|"med"|"low", "change": "...", "reason": "...", "targetBlock": "Hero.title" } ] }
+- Output ONLY a JSON object: { "suggestions": [ { "priority": "high"|"med"|"low", "change": "...", "reason": "...", "targetBlock": "<id from a bracketed tag>" } ] }
+- targetBlock MUST be the verbatim id value (e.g. "Heading-abc123") from a bracketed tag in the content. NEVER invent a block id, and NEVER use a block name like "Hero.title" — only real ids that appear in the input.
+- If a suggestion is about the meta/SEO fields themselves (title, description, ogImage), omit targetBlock entirely.
 - No prose, no markdown code fences, no preamble.
 - Each suggestion must be ACTIONABLE — name the exact field or block to change.
 - Prioritize suggestions that affect both SEO (search rankings, rich snippets, crawlability) AND conversion (clarity of offer, CTA, trust signals).
@@ -210,7 +243,7 @@ Return the JSON object now.`;
     );
   }
 
-  const suggestions = validateSuggestions(parsed);
+  const suggestions = validateSuggestions(parsed, collectBlockIds(activeData));
   if (suggestions.length === 0) {
     return NextResponse.json(
       {
