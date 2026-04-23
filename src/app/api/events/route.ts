@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { AB_COOKIE_NAME } from "@/lib/variant-bucketing";
 
 type EventBody = {
-  variantId?: string;
+  variantId?: string | null;
   pageSlug?: string;
   kind?: "impression" | "conversion";
   conversionType?: string;
@@ -25,28 +25,45 @@ export async function POST(req: NextRequest) {
     return new NextResponse(null, { status: 204 });
   }
 
-  const variantId = typeof body.variantId === "string" ? body.variantId : null;
+  const variantId =
+    typeof body.variantId === "string" && body.variantId.length > 0
+      ? body.variantId
+      : null;
   const pageSlug = typeof body.pageSlug === "string" ? body.pageSlug : null;
   const kind =
     body.kind === "impression" || body.kind === "conversion"
       ? body.kind
       : null;
 
-  if (!variantId || !pageSlug || !kind) {
-    // 204 regardless — the client never needs to retry.
+  if (!pageSlug || !kind) {
     return new NextResponse(null, { status: 204 });
   }
 
   const bucketKey = req.cookies.get(AB_COOKIE_NAME)?.value ?? "anonymous";
 
-  // Basic sanity: verify the variant actually exists and belongs to the
-  // claimed slug. Keeps the Event table from collecting garbage.
-  const variant = await prisma.variant.findUnique({
-    where: { id: variantId },
-    select: { id: true, pageSlug: true },
-  });
-  if (!variant || variant.pageSlug !== pageSlug) {
-    return new NextResponse(null, { status: 204 });
+  // Two validation paths:
+  //   - variantId present → verify the variant exists + belongs to this slug
+  //   - variantId null    → Control conversion; only accept if the page
+  //                         actually has at least one live variant, so we
+  //                         don't ingest control events for pages that
+  //                         aren't running an experiment.
+  if (variantId) {
+    const variant = await prisma.variant.findUnique({
+      where: { id: variantId },
+      select: { id: true, pageSlug: true },
+    });
+    if (!variant || variant.pageSlug !== pageSlug) {
+      return new NextResponse(null, { status: 204 });
+    }
+  } else {
+    const liveCount = await prisma.variant.count({
+      where: {
+        pageSlug,
+        weight: { gt: 0 },
+        publishedAt: { not: null },
+      },
+    });
+    if (liveCount === 0) return new NextResponse(null, { status: 204 });
   }
 
   try {

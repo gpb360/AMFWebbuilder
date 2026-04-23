@@ -29,9 +29,21 @@ export default async function VariantsPage({
   const stats: Record<string, { impressions: number; conversions: number }> = {};
   for (const id of variantIds) stats[id] = { impressions: 0, conversions: 0 };
   for (const row of grouped) {
-    if (!stats[row.variantId]) continue;
+    if (!row.variantId || !stats[row.variantId]) continue;
     if (row.kind === "impression") stats[row.variantId].impressions = row._count._all;
     else if (row.kind === "conversion") stats[row.variantId].conversions = row._count._all;
+  }
+
+  // Control (implicit "A") — events with variantId IS NULL, same pageSlug.
+  const controlEvents = await prisma.event.groupBy({
+    by: ["kind"],
+    where: { pageSlug: slug, variantId: null },
+    _count: { _all: true },
+  });
+  const controlStats = { impressions: 0, conversions: 0 };
+  for (const row of controlEvents) {
+    if (row.kind === "impression") controlStats.impressions = row._count._all;
+    else if (row.kind === "conversion") controlStats.conversions = row._count._all;
   }
 
   const variants = page.variants.map((v) => ({
@@ -92,6 +104,10 @@ export default async function VariantsPage({
         slug={slug}
         hasPublishedPage={Boolean(page.publishedData)}
         initialVariants={variants}
+        control={{
+          impressions: controlStats.impressions,
+          conversions: controlStats.conversions,
+        }}
       />
     </main>
   );

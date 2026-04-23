@@ -34,7 +34,7 @@ export async function GET(
   const stats: Record<string, { impressions: number; conversions: number }> = {};
   for (const v of variantIds) stats[v] = { impressions: 0, conversions: 0 };
   for (const row of grouped) {
-    if (!stats[row.variantId]) continue;
+    if (!row.variantId || !stats[row.variantId]) continue;
     if (row.kind === "impression") stats[row.variantId].impressions = row._count._all;
     else if (row.kind === "conversion") stats[row.variantId].conversions = row._count._all;
   }

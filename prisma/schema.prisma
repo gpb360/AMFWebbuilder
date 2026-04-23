@@ -42,15 +42,19 @@ model Variant {
 
 /// Impression or conversion event, bucketed by the visitor's ab_bucket
 /// cookie. Kept append-only and intentionally minimal — no PII, no IP.
+///
+/// variantId is nullable: when null, the event is for the page's implicit
+/// "Control" (its own publishedData). That's how Philosophy B works —
+/// the original page is always one of the buckets.
 model Event {
   id             String   @id @default(cuid())
-  variantId      String
+  variantId      String?
   pageSlug       String
   kind           String   // "impression" | "conversion"
   conversionType String?  // "cta_click" | "form_submit" | null for impressions
   bucketKey      String
   createdAt      DateTime @default(now())
-  variant        Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  variant        Variant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
   @@index([pageSlug, createdAt])
   @@index([variantId])

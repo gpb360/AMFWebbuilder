@@ -9,6 +9,7 @@ import type { PageSeo } from "@/lib/seo-types";
 import {
   AB_COOKIE_NAME,
   pickVariant,
+  hasActiveExperiment,
   type BucketableVariant,
 } from "@/lib/variant-bucketing";
 
@@ -30,6 +31,7 @@ async function resolveServed(pageSlug: string): Promise<{
   seo: PageSeo | null;
   variantId: string | null;
   bucketKey: string;
+  experimentActive: boolean;
 } | null> {
   const page = await prisma.page.findUnique({
     where: { slug: pageSlug },
@@ -49,6 +51,7 @@ async function resolveServed(pageSlug: string): Promise<{
     weight: v.weight,
     publishedAt: v.publishedAt,
   }));
+  const experimentActive = hasActiveExperiment(eligible);
   const picked = pickVariant(pageSlug, bucketKey, eligible);
 
   let served: Data | null = null;
@@ -70,6 +73,10 @@ async function resolveServed(pageSlug: string): Promise<{
     }
   }
 
+  // Fall through to publishedData when:
+  //   - bucketing chose Control (picked === null while experimentActive), OR
+  //   - there's no active experiment at all, OR
+  //   - the picked variant's content was corrupt
   if (!served && page.publishedData) {
     try {
       served = JSON.parse(page.publishedData) as Data;
@@ -78,7 +85,14 @@ async function resolveServed(pageSlug: string): Promise<{
     }
   }
 
-  return { pageTitle: page.title, data: served, seo, variantId, bucketKey };
+  return {
+    pageTitle: page.title,
+    data: served,
+    seo,
+    variantId,
+    bucketKey,
+    experimentActive,
+  };
 }
 
 function extractSeoFromData(data: Data): PageSeo | null {
@@ -102,10 +116,12 @@ function extractSeoFromData(data: Data): PageSeo | null {
 /**
  * Fire-and-forget impression logger. Swallows errors — the visitor should
  * never see a 500 because our analytics table went down.
+ *
+ * variantId=null means the bucket landed on Control (page.publishedData).
  */
 function logImpression(
   pageSlug: string,
-  variantId: string,
+  variantId: string | null,
   bucketKey: string
 ): void {
   prisma.event
@@ -163,20 +179,28 @@ export default async function PublicPage({
   const served = await resolveServed(pageSlug);
   if (!served || !served.data) notFound();
 
-  if (served.variantId) {
+  // Log an impression for every visitor touching a page with an active
+  // experiment — including those bucketed into Control (variantId=null).
+  if (served.experimentActive) {
     logImpression(pageSlug, served.variantId, served.bucketKey);
   }
 
   return (
     <div
-      // Data attributes let client-side event code (Button click handler)
-      // attribute a conversion to the right variant without the client
-      // needing cookie access.
+      // Data attributes let the client-side click tracker attribute a
+      // conversion to the right variant (or Control) without needing
+      // cookie access. When experimentActive is true and variantId is
+      // empty, the tracker still fires — control needs its conversions
+      // counted too.
       data-ab-variant={served.variantId ?? ""}
       data-ab-slug={pageSlug}
+      data-ab-active={served.experimentActive ? "true" : "false"}
     >
-      {served.variantId && (
-        <AbClickTracker variantId={served.variantId} pageSlug={pageSlug} />
+      {served.experimentActive && (
+        <AbClickTracker
+          variantId={served.variantId}
+          pageSlug={pageSlug}
+        />
       )}
       <PageRenderer data={served.data} />
     </div>

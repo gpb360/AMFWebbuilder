@@ -14,10 +14,16 @@ type VariantRow = {
   conversions: number;
 };
 
+type ControlStats = {
+  impressions: number;
+  conversions: number;
+};
+
 type Props = {
   slug: string;
   hasPublishedPage: boolean;
   initialVariants: VariantRow[];
+  control: ControlStats;
 };
 
 /**
@@ -42,7 +48,12 @@ function rate(impressions: number, conversions: number): number {
   return (conversions / impressions) * 100;
 }
 
-export function VariantsDashboard({ slug, hasPublishedPage, initialVariants }: Props) {
+export function VariantsDashboard({
+  slug,
+  hasPublishedPage,
+  initialVariants,
+  control,
+}: Props) {
   const router = useRouter();
   const [variants, setVariants] = useState(initialVariants);
   const [busy, setBusy] = useState(false);
@@ -119,13 +130,16 @@ export function VariantsDashboard({ slug, hasPublishedPage, initialVariants }: P
     }
   };
 
-  const controlRate =
-    variants.length > 0
-      ? rate(variants[0].impressions, variants[0].conversions)
-      : 0;
-
-  const totalImpressions = variants.reduce((s, v) => s + v.impressions, 0);
   const livePublished = variants.filter((v) => v.publishedAt && v.weight > 0);
+  const hasActiveExperiment = livePublished.length > 0;
+  const variantWeightSum = livePublished.reduce((s, v) => s + v.weight, 0);
+  const computedControlWeight = Math.max(0, 100 - variantWeightSum);
+
+  // In Philosophy B the *control* (page.publishedData) is always the
+  // baseline for lift — not the first variant.
+  const controlRate = rate(control.impressions, control.conversions);
+  const totalImpressions =
+    variants.reduce((s, v) => s + v.impressions, 0) + control.impressions;
 
   return (
     <>
@@ -233,10 +247,83 @@ export function VariantsDashboard({ slug, hasPublishedPage, initialVariants }: P
               </tr>
             </thead>
             <tbody>
-              {variants.map((v, idx) => {
+              <tr style={{ borderTop: "1px solid var(--outline-variant)", background: "rgba(0, 104, 96, 0.03)" }}>
+                <Td>
+                  <Link
+                    href={`/studio/${slug}`}
+                    style={{
+                      color: "inherit",
+                      textDecoration: "none",
+                      fontWeight: 600,
+                    }}
+                    title="The currently-published page (edit it in the main studio editor)"
+                  >
+                    Control (original page)
+                  </Link>
+                  <span
+                    style={{
+                      marginLeft: 8,
+                      fontSize: 10,
+                      padding: "1px 6px",
+                      background: "var(--primary)",
+                      borderRadius: 10,
+                      color: "white",
+                      fontWeight: 700,
+                      letterSpacing: "0.08em",
+                    }}
+                  >
+                    A
+                  </span>
+                </Td>
+                <Td>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      color: hasActiveExperiment ? "var(--primary)" : "var(--on-surface-dim)",
+                      padding: "3px 10px",
+                    }}
+                  >
+                    {hasActiveExperiment ? "● Live" : "○ No experiment"}
+                  </span>
+                </Td>
+                <Td>
+                  <span
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color:
+                        computedControlWeight === 0 && hasActiveExperiment
+                          ? "#c47d00"
+                          : "inherit",
+                    }}
+                    title={
+                      computedControlWeight === 0 && hasActiveExperiment
+                        ? "Variants sum to 100% or more — control is starved of traffic."
+                        : "Auto-computed: 100% minus the sum of variant weights"
+                    }
+                  >
+                    {computedControlWeight}%
+                  </span>
+                </Td>
+                <Td align="right">{control.impressions.toLocaleString()}</Td>
+                <Td align="right">{control.conversions.toLocaleString()}</Td>
+                <Td align="right">{controlRate.toFixed(2)}%</Td>
+                <Td align="right">
+                  <span style={{ color: "var(--on-surface-dim)" }}>baseline</span>
+                </Td>
+                <Td>
+                  <span style={{ color: "var(--on-surface-dim)", fontSize: 11 }}>—</span>
+                </Td>
+                <Td>
+                  <span style={{ color: "var(--on-surface-dim)", fontSize: 11 }}>
+                    (edit via main editor)
+                  </span>
+                </Td>
+              </tr>
+              {variants.map((v) => {
                 const r = rate(v.impressions, v.conversions);
                 const lift =
-                  idx === 0 || controlRate === 0
+                  controlRate === 0
                     ? null
                     : ((r - controlRate) / controlRate) * 100;
                 const sig = signalFor(v.impressions, lift);
@@ -253,22 +340,6 @@ export function VariantsDashboard({ slug, hasPublishedPage, initialVariants }: P
                       >
                         {v.label}
                       </Link>
-                      {idx === 0 && (
-                        <span
-                          style={{
-                            marginLeft: 8,
-                            fontSize: 10,
-                            padding: "1px 6px",
-                            background: "var(--surface-low)",
-                            borderRadius: 10,
-                            color: "var(--on-surface-dim)",
-                            fontWeight: 700,
-                            letterSpacing: "0.08em",
-                          }}
-                        >
-                          CONTROL
-                        </span>
-                      )}
                     </Td>
                     <Td>
                       <button
@@ -348,13 +419,9 @@ export function VariantsDashboard({ slug, hasPublishedPage, initialVariants }: P
                           type="button"
                           className="btn btn-ghost"
                           style={{ fontSize: 11, padding: "4px 8px" }}
-                          disabled={busy || idx === 0}
+                          disabled={busy}
                           onClick={() => promote(v.id, v.label)}
-                          title={
-                            idx === 0
-                              ? "Control variant can't be promoted (it's already live)"
-                              : "Replace the live page with this variant"
-                          }
+                          title="Replace the live page (Control) with this variant and end the experiment"
                         >
                           Promote
                         </button>

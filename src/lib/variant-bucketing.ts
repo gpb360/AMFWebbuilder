@@ -31,14 +31,22 @@ function fnv1a(str: string): number {
 }
 
 /**
- * Picks a variant for this visitor. Returns null if there are no eligible
- * variants (caller should then fall back to Page.publishedData).
+ * Picks a variant for this visitor using Philosophy B:
  *
- * - Only published variants with weight > 0 are eligible.
- * - Weights don't need to sum to 100; if they sum to less, the remaining
- *   traffic goes to the first variant (acts as implicit control).
- * - Deterministic: same `bucketKey + slug` → same variant, across requests,
- *   across server restarts.
+ *   - The page's own publishedData (the "Control") is always an implicit
+ *     participant in the bucketing.
+ *   - Variant weights are the percentage of traffic each one gets.
+ *   - Control absorbs the leftover weight (100 - sum of variant weights).
+ *   - When control is picked, this returns null — caller serves publishedData.
+ *
+ * Examples:
+ *   variants = []                                → returns null (no experiment)
+ *   variants = [B:50]                            → 50% B, 50% control
+ *   variants = [B:30, C:30]                      → 30/30/40 (B/C/control)
+ *   variants = [B:50, C:50]                      → 50% B, 50% C, 0% control
+ *   variants = [B:80, C:80]                      → ~50% B, ~50% C (control starved)
+ *
+ * Deterministic: same `bucketKey + slug` → same pick across requests.
  */
 export function pickVariant(
   slug: string,
@@ -48,13 +56,15 @@ export function pickVariant(
   const eligible = variants.filter((v) => v.publishedAt && v.weight > 0);
   if (eligible.length === 0) return null;
 
-  // Sort by id for stable ordering — lexicographic since they're cuids.
+  // Stable ordering — cuids are lexicographic-time-sortable.
   const sorted = [...eligible].sort((a, b) => (a.id < b.id ? -1 : 1));
-  const totalWeight = sorted.reduce((sum, v) => sum + v.weight, 0);
+  const variantWeight = sorted.reduce((sum, v) => sum + v.weight, 0);
+  // Control absorbs leftover up to 100. If variants over-sum (e.g. 80+80),
+  // we keep their raw proportions and control gets 0.
+  const controlWeight = Math.max(0, 100 - variantWeight);
+  const totalWeight = variantWeight + controlWeight;
   if (totalWeight <= 0) return null;
 
-  // Hash "bucket|slug" so a visitor sees different variants on different
-  // pages (independent experiments).
   const hash = fnv1a(`${bucketKey}|${slug}`);
   const pos = hash % totalWeight;
 
@@ -63,8 +73,27 @@ export function pickVariant(
     cursor += v.weight;
     if (pos < cursor) return v;
   }
-  // Shouldn't reach here if weights > 0, but be defensive.
-  return sorted[0];
+  // Fell past all variants → control was picked.
+  return null;
+}
+
+/**
+ * Returns whether a page currently has an active experiment running —
+ * i.e., at least one variant is live with weight > 0. Used by the render
+ * path to decide whether to log control impressions.
+ */
+export function hasActiveExperiment(variants: BucketableVariant[]): boolean {
+  return variants.some((v) => v.publishedAt && v.weight > 0);
+}
+
+/**
+ * Computes the implicit Control weight for display purposes (dashboard).
+ */
+export function controlWeight(variants: BucketableVariant[]): number {
+  const sum = variants
+    .filter((v) => v.publishedAt && v.weight > 0)
+    .reduce((s, v) => s + v.weight, 0);
+  return Math.max(0, 100 - sum);
 }
 
 /**

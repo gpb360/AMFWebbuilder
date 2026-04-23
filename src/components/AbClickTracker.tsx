@@ -7,19 +7,22 @@ import { useEffect } from "react";
  * document and posts a conversion event to /api/events whenever a CTA
  * button is clicked.
  *
- * Runs only when a variant is active (variantId non-empty) — otherwise
- * there's nothing to attribute. Uses sendBeacon so navigation to the
- * button's href isn't delayed by the POST.
+ * Fires whenever there's an active experiment on the page — including
+ * when the visitor is bucketed to Control (variantId null). The server
+ * recognises null variantId as a control conversion.
+ *
+ * Uses sendBeacon so navigation to the button's href isn't delayed by
+ * the POST.
  */
 export function AbClickTracker({
   variantId,
   pageSlug,
 }: {
-  variantId: string;
+  variantId: string | null;
   pageSlug: string;
 }) {
   useEffect(() => {
-    if (!variantId) return;
+    if (!pageSlug) return;
 
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
@@ -28,7 +31,7 @@ export function AbClickTracker({
       if (!btn) return;
 
       const payload = JSON.stringify({
-        variantId,
+        variantId: variantId || null,
         pageSlug,
         kind: "conversion",
         conversionType: "cta_click",
