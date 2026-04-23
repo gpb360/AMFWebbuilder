@@ -16,11 +16,13 @@ const GOOGLE_FONTS_HREF =
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-      <link rel="stylesheet" href={GOOGLE_FONTS_HREF} />
-      {children}
-    </>
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href={GOOGLE_FONTS_HREF} />
+      </head>
+      <body>{children}</body>
+    </html>
   );
 }
