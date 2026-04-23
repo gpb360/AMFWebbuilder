@@ -1,4 +1,4 @@
 /** @type {import('next').NextConfig} */
 module.exports = {
-  experimental: { typedRoutes: false },
+  typedRoutes: false,
 };

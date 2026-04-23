@@ -1,4 +1,5 @@
 import { type Appearance, appearanceStyle } from "@/lib/appearance";
+import type { JSX } from "react";
 
 type SlotRenderer = React.ComponentType<{
   as?: keyof JSX.IntrinsicElements;

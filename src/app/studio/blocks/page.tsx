@@ -53,7 +53,7 @@ export default function BlockGallery() {
           );
         }
 
-        const Render = def.render as (props: unknown) => JSX.Element;
+        const Render = def.render as (props: unknown) => React.JSX.Element;
         const props = def.defaultProps ?? {};
         return (
           <section key={name} className="gallery-block">
