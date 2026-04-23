@@ -7,6 +7,7 @@ export type HeadingProps = {
   size: number;
   weight: "" | "400" | "500" | "600" | "700" | "800";
   align: "left" | "center" | "right";
+  sectionId?: string;
   appearance?: Appearance;
 };
 
@@ -16,6 +17,7 @@ export function Heading({
   size,
   weight,
   align,
+  sectionId,
   appearance,
 }: HeadingProps) {
   const tag = `h${Number(level) || 2}`;
@@ -28,6 +30,7 @@ export function Heading({
 
   return (
     <div
+      id={sectionId || undefined}
       className={`prim prim-heading prim-heading-${tag}`}
       style={appearanceStyle(appearance)}
     >

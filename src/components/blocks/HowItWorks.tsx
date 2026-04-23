@@ -7,14 +7,15 @@ export type HowItWorksProps = {
   title: string;
   titleSize?: number;
   steps: Step[];
+  sectionId?: string;
   appearance?: Appearance;
 };
 
-export function HowItWorks({ kicker, title, titleSize, steps, appearance }: HowItWorksProps) {
+export function HowItWorks({ kicker, title, titleSize, steps, sectionId, appearance }: HowItWorksProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
   return (
-    <section className="block how" style={appearanceStyle(appearance)}>
+    <section id={sectionId || undefined} className="block how" style={appearanceStyle(appearance)}>
       <div className="container">
         <p className="kicker kicker-primary">{kicker}</p>
         <h2 style={h2Style}>{title}</h2>

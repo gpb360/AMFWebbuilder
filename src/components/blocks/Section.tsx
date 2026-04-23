@@ -6,12 +6,17 @@ type SlotRenderer = React.ComponentType<{ className?: string; style?: React.CSSP
 
 export type SectionProps = {
   content: SlotRenderer;
+  sectionId?: string;
   appearance?: Appearance;
 };
 
-export function Section({ content: Content, appearance }: SectionProps) {
+export function Section({ content: Content, sectionId, appearance }: SectionProps) {
   return (
-    <section className="block section" style={appearanceStyle(appearance)}>
+    <section
+      id={sectionId || undefined}
+      className="block section"
+      style={appearanceStyle(appearance)}
+    >
       <div className="container">
         <Content />
       </div>

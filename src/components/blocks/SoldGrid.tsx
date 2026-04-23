@@ -7,14 +7,15 @@ export type SoldGridProps = {
   title: string;
   titleSize?: number;
   items: SoldItem[];
+  sectionId?: string;
   appearance?: Appearance;
 };
 
-export function SoldGrid({ kicker, title, titleSize, items, appearance }: SoldGridProps) {
+export function SoldGrid({ kicker, title, titleSize, items, sectionId, appearance }: SoldGridProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
   return (
-    <section className="block sold" style={appearanceStyle(appearance)}>
+    <section id={sectionId || undefined} className="block sold" style={appearanceStyle(appearance)}>
       <div className="container">
         <div className="sold-head">
           <p className="kicker kicker-primary">{kicker}</p>

@@ -6,7 +6,10 @@ export type FinalCTAProps = {
   emphasis: string;
   lede: string;
   primaryLabel: string;
+  primaryHref?: string;
   secondaryLabel: string;
+  secondaryHref?: string;
+  sectionId?: string;
   appearance?: Appearance;
 };
 
@@ -16,13 +19,38 @@ export function FinalCTA({
   emphasis,
   lede,
   primaryLabel,
+  primaryHref,
   secondaryLabel,
+  secondaryHref,
+  sectionId,
   appearance,
 }: FinalCTAProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
+  const primary = primaryHref ? (
+    <a className="btn btn-on-primary" href={primaryHref}>
+      {primaryLabel}
+    </a>
+  ) : (
+    <button type="button" className="btn btn-on-primary">
+      {primaryLabel}
+    </button>
+  );
+  const secondary = secondaryHref ? (
+    <a className="btn btn-translucent" href={secondaryHref}>
+      {secondaryLabel}
+    </a>
+  ) : (
+    <button type="button" className="btn btn-translucent">
+      {secondaryLabel}
+    </button>
+  );
   return (
-    <section className="block final" style={appearanceStyle(appearance)}>
+    <section
+      id={sectionId || undefined}
+      className="block final"
+      style={appearanceStyle(appearance)}
+    >
       <div className="container">
         <div className="final-card">
           <h2 style={h2Style}>
@@ -36,12 +64,8 @@ export function FinalCTA({
           </h2>
           <p className="final-lede">{lede}</p>
           <div className="final-actions">
-            <button type="button" className="btn btn-on-primary">
-              {primaryLabel}
-            </button>
-            <button type="button" className="btn btn-translucent">
-              {secondaryLabel}
-            </button>
+            {primary}
+            {secondary}
           </div>
         </div>
       </div>

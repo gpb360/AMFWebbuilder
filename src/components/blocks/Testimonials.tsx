@@ -9,6 +9,7 @@ export type TestimonialsProps = {
   rating: string;
   ratingDetail: string;
   items: Quote[];
+  sectionId?: string;
   appearance?: Appearance;
 };
 
@@ -19,12 +20,13 @@ export function Testimonials({
   rating,
   ratingDetail,
   items,
+  sectionId,
   appearance,
 }: TestimonialsProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
   return (
-    <section className="block tst" style={appearanceStyle(appearance)}>
+    <section id={sectionId || undefined} className="block tst" style={appearanceStyle(appearance)}>
       <div className="container">
         <div className="tst-head">
           <div>

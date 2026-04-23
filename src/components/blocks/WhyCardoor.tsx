@@ -8,6 +8,7 @@ export type WhyCardoorProps = {
   titleSize?: number;
   lede: string;
   items: WhyItem[];
+  sectionId?: string;
   appearance?: Appearance;
 };
 
@@ -17,12 +18,13 @@ export function WhyCardoor({
   titleSize,
   lede,
   items,
+  sectionId,
   appearance,
 }: WhyCardoorProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
   return (
-    <section className="block why" style={appearanceStyle(appearance)}>
+    <section id={sectionId || undefined} className="block why" style={appearanceStyle(appearance)}>
       <div className="container">
         <div className="why-head">
           <div>

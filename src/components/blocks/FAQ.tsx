@@ -7,14 +7,15 @@ export type FAQProps = {
   title: string;
   titleSize?: number;
   items: FAQItem[];
+  sectionId?: string;
   appearance?: Appearance;
 };
 
-export function FAQ({ kicker, title, titleSize, items, appearance }: FAQProps) {
+export function FAQ({ kicker, title, titleSize, items, sectionId, appearance }: FAQProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
   return (
-    <section className="block faq" style={appearanceStyle(appearance)}>
+    <section id={sectionId || undefined} className="block faq" style={appearanceStyle(appearance)}>
       <div className="container faq-wrap">
         <div className="faq-head">
           <p className="kicker kicker-primary">{kicker}</p>

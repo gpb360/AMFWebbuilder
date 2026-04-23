@@ -24,7 +24,29 @@ import { SliderField } from "@/components/fields/SliderField";
 import { ColorField } from "@/components/fields/ColorField";
 import { ImageField } from "@/components/fields/ImageField";
 import { IconField } from "@/components/fields/IconField";
+import { LinkField } from "@/components/fields/LinkField";
 import { appearanceField, appearanceDefault } from "@/lib/appearance-field";
+
+// Shared custom field for any href — swaps the plain text input for a
+// picker that offers the page's own section ids + an external-URL mode.
+const linkField = {
+  type: "custom" as const,
+  label: "Link",
+  render: ({ value, onChange }: { value: unknown; onChange: (v: string) => void }) => (
+    <LinkField
+      value={typeof value === "string" ? value : ""}
+      onChange={(v) => onChange(v)}
+    />
+  ),
+};
+
+// Shared field for "Section ID" — an anchor target. Plain text; the
+// marketer types a short id like "valuation" or "pricing" and every
+// link with href="#valuation" scrolls here.
+const sectionIdField = {
+  type: "text" as const,
+  label: "Section ID (for #anchor links)",
+};
 
 // Puck's `root` holds page-level props that aren't tied to any block. We
 // use it for SEO metadata — the designer edits these in the sidebar when
@@ -168,6 +190,8 @@ export const puckConfig: Config<Components, RootProps> = {
         titleSize: titleSizeField,
         lede: { type: "textarea", contentEditable: true },
         ctaLabel: { type: "text", contentEditable: true },
+        ctaHref: linkField,
+        sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
@@ -176,6 +200,8 @@ export const puckConfig: Config<Components, RootProps> = {
         titleSize: 0,
         lede: "One clear, market-backed cash offer. Free home pickup. Paid in 48 hours.",
         ctaLabel: "Value my car",
+        ctaHref: "",
+        sectionId: "",
         appearance: appearanceDefault,
       },
       render: (props) => <Hero {...props} />,
@@ -197,6 +223,7 @@ export const puckConfig: Config<Components, RootProps> = {
           defaultItemProps: { num: "01", title: "Step title", desc: "Step description." },
           getItemSummary: (item) => `${item.num} — ${item.title}`,
         },
+        sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
@@ -208,11 +235,10 @@ export const puckConfig: Config<Components, RootProps> = {
           { num: "02", title: "Get a market-backed price", desc: "One clear cash offer." },
           { num: "03", title: "We collect. You get paid.", desc: "Pickup, paperwork, payment." },
         ],
+        sectionId: "",
         appearance: appearanceDefault,
       },
-      render: ({ kicker, title, steps, appearance }) => (
-        <HowItWorks kicker={kicker} title={title} steps={steps} appearance={appearance} />
-      ),
+      render: (props) => <HowItWorks {...props} />,
     },
 
     WhyCardoor: {
@@ -233,6 +259,7 @@ export const puckConfig: Config<Components, RootProps> = {
           defaultItemProps: { stat: "100%", suffix: "", title: "Feature", desc: "Description." },
           getItemSummary: (item) => `${item.stat} · ${item.title}`,
         },
+        sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
@@ -246,6 +273,7 @@ export const puckConfig: Config<Components, RootProps> = {
           { stat: "48", suffix: "hrs", title: "Paid in 48 hours or less", desc: "Quote to e-transfer, on average." },
           { stat: "340+", suffix: "cities", title: "Pickup anywhere in Canada", desc: "Coast-to-coast dealer network." },
         ],
+        sectionId: "",
         appearance: appearanceDefault,
       },
       render: (props) => <WhyCardoor {...props} />,
@@ -269,6 +297,7 @@ export const puckConfig: Config<Components, RootProps> = {
           defaultItemProps: { quote: "A great quote.", name: "Seller Name", detail: "Sold a ..." },
           getItemSummary: (item) => item.name,
         },
+        sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
@@ -282,6 +311,7 @@ export const puckConfig: Config<Components, RootProps> = {
           { quote: "I'd been trying to sell privately for six weeks. Did this Thursday night. Paid by Saturday.", name: "Priya S.", detail: "Sold a 2022 Model 3 · Vancouver, BC" },
           { quote: "The quote they gave was the quote they paid. That has literally never happened before.", name: "Jean-François T.", detail: "Sold a 2020 F-150 · Montréal, QC" },
         ],
+        sectionId: "",
         appearance: appearanceDefault,
       },
       render: (props) => <Testimonials {...props} />,
@@ -303,6 +333,7 @@ export const puckConfig: Config<Components, RootProps> = {
           defaultItemProps: { who: "Name", model: "Make Model", price: "$0" },
           getItemSummary: (item) => `${item.who} · ${item.model}`,
         },
+        sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
@@ -317,6 +348,7 @@ export const puckConfig: Config<Components, RootProps> = {
           { who: "Jade", model: "BMW X4", price: "$70,760" },
           { who: "Lee", model: "Porsche Cayenne", price: "$128,500" },
         ],
+        sectionId: "",
         appearance: appearanceDefault,
       },
       render: (props) => <SoldGrid {...props} />,
@@ -337,6 +369,7 @@ export const puckConfig: Config<Components, RootProps> = {
           defaultItemProps: { question: "Question?", answer: "Answer." },
           getItemSummary: (item) => item.question,
         },
+        sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
@@ -350,6 +383,7 @@ export const puckConfig: Config<Components, RootProps> = {
           { question: "How quickly do I get paid?", answer: "Most sellers are paid within 48 hours. Many are paid the same afternoon as pickup." },
           { question: "Is there any fee if I walk away?", answer: "None. Valuation is free, the offer has no obligation, and there are zero walk-away fees." },
         ],
+        sectionId: "",
         appearance: appearanceDefault,
       },
       render: (props) => <FAQ {...props} />,
@@ -359,14 +393,16 @@ export const puckConfig: Config<Components, RootProps> = {
       label: "Section (container)",
       fields: {
         content: { type: "slot" },
+        sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
         content: [] as never,
+        sectionId: "",
         appearance: appearanceDefault,
       },
-      render: ({ content: Content, appearance }) => (
-        <Section content={Content} appearance={appearance} />
+      render: ({ content: Content, sectionId, appearance }) => (
+        <Section content={Content} sectionId={sectionId} appearance={appearance} />
       ),
     },
 
@@ -479,7 +515,10 @@ export const puckConfig: Config<Components, RootProps> = {
         emphasis: { type: "text", contentEditable: true },
         lede: { type: "textarea", contentEditable: true },
         primaryLabel: { type: "text", contentEditable: true },
+        primaryHref: linkField,
         secondaryLabel: { type: "text", contentEditable: true },
+        secondaryHref: linkField,
+        sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
@@ -488,7 +527,10 @@ export const puckConfig: Config<Components, RootProps> = {
         emphasis: "Just CarDoor.",
         lede: "Two minutes to get your offer. Zero obligation. Zero fees if you walk away.",
         primaryLabel: "Get my MarketCheck™ offer",
+        primaryHref: "",
         secondaryLabel: "Book a call instead",
+        secondaryHref: "",
+        sectionId: "",
         appearance: appearanceDefault,
       },
       render: (props) => <FinalCTA {...props} />,
@@ -540,6 +582,7 @@ export const puckConfig: Config<Components, RootProps> = {
             { label: "Right", value: "right" },
           ],
         },
+        sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
@@ -548,6 +591,7 @@ export const puckConfig: Config<Components, RootProps> = {
         size: 0,
         weight: "",
         align: "left",
+        sectionId: "",
         appearance: appearanceDefault,
       },
       render: (props) => <Heading {...props} />,
@@ -588,7 +632,7 @@ export const puckConfig: Config<Components, RootProps> = {
       label: "Button",
       fields: {
         label: { type: "text", contentEditable: true },
-        href: { type: "text" },
+        href: linkField,
         variant: {
           type: "select",
           options: [
@@ -825,13 +869,13 @@ export const puckConfig: Config<Components, RootProps> = {
           type: "array",
           arrayFields: {
             label: { type: "text", contentEditable: true },
-            href: { type: "text" },
+            href: linkField,
           },
           defaultItemProps: { label: "Link", href: "#" },
           getItemSummary: (item) => item.label,
         },
         ctaLabel: { type: "text", contentEditable: true },
-        ctaHref: { type: "text" },
+        ctaHref: linkField,
         sticky: {
           type: "radio",
           options: [
@@ -871,7 +915,7 @@ export const puckConfig: Config<Components, RootProps> = {
               type: "array",
               arrayFields: {
                 label: { type: "text", contentEditable: true },
-                href: { type: "text" },
+                href: linkField,
               },
               defaultItemProps: { label: "Link", href: "#" },
               getItemSummary: (item) => item.label,
