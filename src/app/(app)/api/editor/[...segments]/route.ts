@@ -18,6 +18,11 @@ async function proxyToInternalEditorEndpoint(
   headers.delete("host");
   headers.delete("content-length");
 
+  const payloadToken = request.cookies.get("payload-token")?.value;
+  if (payloadToken && !headers.has("authorization")) {
+    headers.set("authorization", `JWT ${payloadToken}`);
+  }
+
   return fetch(url, {
     body: request.method === "GET" || request.method === "HEAD" ? null : request.body,
     // Required by Node fetch when forwarding a streaming request body.
