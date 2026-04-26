@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/db";
+import { getPayloadClient } from "@/lib/payload";
+import {
+  findPageBySlug,
+  getEventStatsByVariants,
+  getControlEventStats,
+} from "@/lib/db-helpers";
 import { VariantsDashboard } from "./variants-dashboard";
 
 export const dynamic = "force-dynamic";
@@ -11,47 +16,29 @@ export default async function VariantsPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const page = await prisma.page.findUnique({
-    where: { slug },
-    include: { variants: { orderBy: { createdAt: "asc" } } },
-  });
+  const page = await findPageBySlug(slug);
   if (!page) notFound();
 
-  const variantIds = page.variants.map((v) => v.id);
-  const grouped = variantIds.length
-    ? await prisma.event.groupBy({
-        by: ["variantId", "kind"],
-        where: { variantId: { in: variantIds } },
-        _count: { _all: true },
-      })
-    : [];
-
-  const stats: Record<string, { impressions: number; conversions: number }> = {};
-  for (const id of variantIds) stats[id] = { impressions: 0, conversions: 0 };
-  for (const row of grouped) {
-    if (!row.variantId || !stats[row.variantId]) continue;
-    if (row.kind === "impression") stats[row.variantId].impressions = row._count._all;
-    else if (row.kind === "conversion") stats[row.variantId].conversions = row._count._all;
-  }
-
-  // Control (implicit "A") — events with variantId IS NULL, same pageSlug.
-  const controlEvents = await prisma.event.groupBy({
-    by: ["kind"],
-    where: { pageSlug: slug, variantId: null },
-    _count: { _all: true },
+  const payload = await getPayloadClient();
+  const variantsResult = await payload.find({
+    collection: "variants",
+    where: { page: { equals: page.id } },
+    sort: "createdAt",
+    depth: 0,
+    limit: 100,
   });
-  const controlStats = { impressions: 0, conversions: 0 };
-  for (const row of controlEvents) {
-    if (row.kind === "impression") controlStats.impressions = row._count._all;
-    else if (row.kind === "conversion") controlStats.conversions = row._count._all;
-  }
+  const pageVariants = variantsResult.docs;
 
-  const variants = page.variants.map((v) => ({
+  const variantIds = pageVariants.map((v: any) => v.id);
+  const stats = await getEventStatsByVariants(variantIds);
+  const controlStats = await getControlEventStats(slug);
+
+  const variants = pageVariants.map((v: any) => ({
     id: v.id,
     label: v.label,
     weight: v.weight,
-    publishedAt: v.publishedAt?.toISOString() ?? null,
-    createdAt: v.createdAt.toISOString(),
+    publishedAt: v.publishedAt ?? null,
+    createdAt: v.createdAt,
     impressions: stats[v.id].impressions,
     conversions: stats[v.id].conversions,
   }));

@@ -1,4 +1,10 @@
 import "./globals.css";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "CarDoor",
+  description: "Sell your car with a market-backed offer.",
+};
 
 const GOOGLE_FONTS_HREF =
   "https://fonts.googleapis.com/css2?" +

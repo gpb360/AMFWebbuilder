@@ -16,7 +16,7 @@ export default function BlockGallery() {
       <div className="gallery-head">
         <h1>Block gallery</h1>
         <p>
-          Every registered Puck block rendered with its default props. Use this
+          Every registered design block rendered with its default props. Use this
           to visually diff against the Figma source of truth before shipping a
           block change. Container blocks are shown as placeholders — they only
           render meaningfully with nested children.

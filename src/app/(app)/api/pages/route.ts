@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/lib/db";
+import { getPayloadClient } from "@/lib/payload";
+import { findPageBySlug } from "@/lib/db-helpers";
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
 
@@ -50,15 +51,17 @@ const BLANK_DATA = {
 };
 
 export async function GET() {
-  const pages = await prisma.page.findMany({
-    orderBy: { updatedAt: "desc" },
-    select: {
-      slug: true,
-      title: true,
-      publishedAt: true,
-      updatedAt: true,
-    },
+  const payload = await getPayloadClient();
+  const result = await payload.find({
+    collection: "pages",
+    sort: "-updatedAt",
   });
+  const pages = result.docs.map((p: any) => ({
+    slug: p.slug,
+    title: p.title,
+    publishedAt: p.publishedAt ?? null,
+    updatedAt: p.updatedAt,
+  }));
   return NextResponse.json({ pages });
 }
 
@@ -82,7 +85,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const existing = await prisma.page.findUnique({ where: { slug } });
+  const existing = await findPageBySlug(slug);
   if (existing) {
     return NextResponse.json(
       { error: `A page at /${slug} already exists.` },
@@ -90,14 +93,21 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const page = await prisma.page.create({
+  const payload = await getPayloadClient();
+  const page = await payload.create({
+    collection: "pages",
     data: {
       slug,
       title,
-      draftData: JSON.stringify(BLANK_DATA),
+      draftData: BLANK_DATA,
+      puckData: BLANK_DATA,
+      editorVersion: "puck",
+      pageLayout: "default",
+      isHomepage: slug === "home",
       publishedData: null,
       publishedAt: null,
     },
+    draft: true,
   });
 
   return NextResponse.json(

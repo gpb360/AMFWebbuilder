@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { Data } from "@puckeditor/core";
-import { prisma } from "@/lib/db";
+import { findPageBySlug } from "@/lib/db-helpers";
 import { callClaudeCli, stripJsonFences } from "@/lib/claude-cli";
 import type { PageSeo } from "@/lib/seo-types";
 
@@ -208,22 +208,13 @@ export async function POST(
 ) {
   const { slug } = await params;
 
-  const page = await prisma.page.findUnique({ where: { slug } });
+  const page = await findPageBySlug(slug);
   if (!page) {
     return NextResponse.json({ error: "page not found" }, { status: 404 });
   }
 
-  let data: Data;
-  try {
-    data = JSON.parse(page.draftData) as Data;
-  } catch {
-    return NextResponse.json(
-      { error: "page draftData is corrupt" },
-      { status: 500 }
-    );
-  }
-
-  const seo: PageSeo = page.seo ? JSON.parse(page.seo) : {};
+  const data = (page.draftData ?? { root: { props: {} }, content: [] }) as Data;
+  const seo: PageSeo = page.seo ? (page.seo as PageSeo) : {};
   const flattened = flattenContent(data);
 
   // Optional overrides from caller (lets the UI pass the LIVE in-memory

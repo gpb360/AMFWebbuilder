@@ -3,15 +3,14 @@ import type { Metadata } from "next";
 
 import config from "@/payload.config";
 import { RootPage, generatePageMetadata } from "@payloadcms/next/views";
-import { importMap } from "../importMap";
-import { handleServerFunctions } from "@payloadcms/next/layouts";
+import { importMap } from "../importMap.js";
 
 type Args = {
   params: Promise<{
     segments: string[];
   }>;
   searchParams: Promise<{
-    [key: string]: string | string[] | undefined;
+    [key: string]: string | string[];
   }>;
 };
 
@@ -23,4 +22,3 @@ const PayloadRootPage = ({ params, searchParams }: Args) => (
 );
 
 export default PayloadRootPage;
-export { handleServerFunctions };

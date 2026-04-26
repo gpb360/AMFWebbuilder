@@ -700,6 +700,49 @@ a { color: inherit; }
   word-break: break-word;
 }
 
+/* Legacy /studio parity for the shared visual editor drawer override. */
+.puck-drawer-card-label.cardoor-sr-only,
+.cardoor-sr-only {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.puck-drawer-card-icon,
+.puck-drawer-card-icon *,
+.puck-drawer-card-label {
+  pointer-events: none;
+}
+
+.cardoor-drawer-tooltip {
+  background: #172120;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  box-shadow: 0 12px 28px -18px rgba(15, 23, 42, 0.8);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 750;
+  left: 0;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 8px 10px;
+  pointer-events: none;
+  position: fixed;
+  text-overflow: ellipsis;
+  top: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  z-index: 100000;
+}
+
 /* Studio bar */
 .studio-bar {
   position: sticky; top: 0; z-index: 100;

@@ -16,11 +16,13 @@ const viewports: Viewports = [
 type Status = "saved" | "saving" | "dirty";
 
 export function Editor({
+  pageId,
   slug,
   title,
   initialData,
   publishedAt,
 }: {
+  pageId: string;
   slug: string;
   title: string;
   initialData: Data;
@@ -130,6 +132,9 @@ export function Editor({
         <a href="/studio/blocks" target="_blank" rel="noreferrer">
           Block gallery ↗
         </a>
+          <a href={`/admin/editor/pages/${pageId}`} target="_blank" rel="noreferrer">
+            CMS editor ↗
+          </a>
         <SeoScoreButton
           slug={slug}
           data={liveData}

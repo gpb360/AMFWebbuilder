@@ -4,6 +4,16 @@ export const Variants: CollectionConfig = {
   slug: "variants",
   labels: { singular: "Variant", plural: "Variants" },
   admin: { useAsTitle: "label" },
+  hooks: {
+    beforeDelete: [
+      async ({ req, id }) => {
+        await req.payload.delete({
+          collection: "events",
+          where: { variant: { equals: id } },
+        });
+      },
+    ],
+  },
   fields: [
     {
       name: "page",

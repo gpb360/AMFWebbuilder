@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/lib/db";
+import { getPayloadClient } from "@/lib/payload";
+import { findPageBySlug } from "@/lib/db-helpers";
 import {
   parseFigmaUrl,
   fetchFigmaImage,
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const existing = await prisma.page.findUnique({ where: { slug } });
+  const existing = await findPageBySlug(slug);
   if (existing) {
     return NextResponse.json(
       { error: `A page at /${slug} already exists.` },
@@ -52,8 +53,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // If FIGMA_TOKEN is configured we try to resolve a screenshot + name so the
-  // imported page lands with a visual reference. Falls back cleanly if not.
   const token = process.env.FIGMA_TOKEN;
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   let screenshotUrl: string | null = null;
@@ -74,10 +73,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Try AI translation if we have a Figma token + nodeId. The translator
-  // itself prefers the local `claude` CLI (uses the user's Claude Code
-  // subscription login — no API key needed for internal/local use) and
-  // falls back to ANTHROPIC_API_KEY only if that fails.
   let translatedContent: Array<{ type: string; props: Record<string, unknown> }> | null = null;
   let translationError: string | null = null;
   let translationModel: string | null = null;
@@ -106,8 +101,6 @@ export async function POST(req: NextRequest) {
   const content: Array<{ type: string; props: Record<string, unknown> }> = [];
 
   if (translatedContent) {
-    // AI success — use the translated blocks, append the reference image at
-    // the bottom so the designer can verify translation fidelity.
     content.push(...translatedContent);
     if (screenshotUrl) {
       content.push({
@@ -143,7 +136,6 @@ export async function POST(req: NextRequest) {
       });
     }
   } else {
-    // No AI translation — fall back to the original reference-image scaffold.
     const fallbackMsg = translationError
       ? `Figma URL recorded. AI translation failed (${translationError}) — use the reference image below to rebuild manually.`
       : screenshotUrl
@@ -198,12 +190,20 @@ export async function POST(req: NextRequest) {
     content,
   };
 
-  const page = await prisma.page.create({
+  const payload = await getPayloadClient();
+  const page = await payload.create({
+    collection: "pages",
+    draft: true,
     data: {
       slug,
       title,
-      draftData: JSON.stringify(draftData),
+      draftData,
+      puckData: draftData,
       publishedData: null,
+      editorVersion: "puck",
+      pageLayout: "default",
+      isHomepage: false,
+      _status: "draft",
     },
   });
 

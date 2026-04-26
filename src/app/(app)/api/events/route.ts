@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/lib/db";
+import { getPayloadClient } from "@/lib/payload";
+import { findPageBySlug } from "@/lib/db-helpers";
 import { AB_COOKIE_NAME } from "@/lib/variant-bucketing";
 
 type EventBody = {
@@ -9,14 +10,6 @@ type EventBody = {
   conversionType?: string;
 };
 
-/**
- * Public, unauthenticated event collector. Deliberately minimal:
- *   - no PII captured
- *   - bucketKey is read from the ab_bucket cookie on the request, NOT
- *     from the client body (prevents spoofing across visitors)
- *   - fire-and-forget friendly: the public button handler calls this
- *     with sendBeacon, so we answer 204 fast and do not throw to UA
- */
 export async function POST(req: NextRequest) {
   let body: EventBody;
   try {
@@ -40,36 +33,41 @@ export async function POST(req: NextRequest) {
   }
 
   const bucketKey = req.cookies.get(AB_COOKIE_NAME)?.value ?? "anonymous";
+  const payload = await getPayloadClient();
 
-  // Two validation paths:
-  //   - variantId present → verify the variant exists + belongs to this slug
-  //   - variantId null    → Control conversion; only accept if the page
-  //                         actually has at least one live variant, so we
-  //                         don't ingest control events for pages that
-  //                         aren't running an experiment.
   if (variantId) {
-    const variant = await prisma.variant.findUnique({
-      where: { id: variantId },
-      select: { id: true, pageSlug: true },
-    });
-    if (!variant || variant.pageSlug !== pageSlug) {
+    const variant = await payload.findByID({
+      collection: "variants",
+      id: variantId,
+      depth: 0,
+    }).catch(() => null);
+    if (!variant) return new NextResponse(null, { status: 204 });
+
+    const variantPageId = typeof variant.page === "string" ? variant.page : (variant.page as any).id;
+    const page = await findPageBySlug(pageSlug);
+    if (!page || variantPageId !== page.id) {
       return new NextResponse(null, { status: 204 });
     }
   } else {
-    const liveCount = await prisma.variant.count({
+    const page = await findPageBySlug(pageSlug);
+    if (!page) return new NextResponse(null, { status: 204 });
+
+    const liveCount = await payload.count({
+      collection: "variants",
       where: {
-        pageSlug,
-        weight: { gt: 0 },
-        publishedAt: { not: null },
+        page: { equals: page.id },
+        weight: { greater_than: 0 },
+        publishedAt: { not_equals: null },
       },
     });
-    if (liveCount === 0) return new NextResponse(null, { status: 204 });
+    if (liveCount.totalDocs === 0) return new NextResponse(null, { status: 204 });
   }
 
   try {
-    await prisma.event.create({
+    await payload.create({
+      collection: "events",
       data: {
-        variantId,
+        variant: variantId,
         pageSlug,
         kind,
         conversionType:

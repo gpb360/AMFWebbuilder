@@ -1,11 +1,16 @@
 import Link from "next/link";
-import { prisma } from "@/lib/db";
+import { getPayloadClient } from "@/lib/payload";
 import { DeletePageButton } from "./page-actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function StudioIndex() {
-  const pages = await prisma.page.findMany({ orderBy: { updatedAt: "desc" } });
+  const payload = await getPayloadClient();
+  const result = await payload.find({
+    collection: "pages",
+    sort: "-updatedAt",
+  });
+  const pages = result.docs;
 
   return (
     <main style={{ maxWidth: 820, margin: "0 auto", padding: "40px 24px" }}>
@@ -46,7 +51,7 @@ export default async function StudioIndex() {
       </p>
 
       <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-        {pages.map((p) => {
+        {pages.map((p: any) => {
           const publicPath = p.slug === "home" ? "/" : `/${p.slug}`;
           return (
             <li
@@ -114,11 +119,19 @@ export default async function StudioIndex() {
                   </a>
                 )}
                 <Link
-                  href={`/studio/${p.slug}`}
+                  href={`/admin/editor/pages/${p.id}`}
                   className="btn btn-primary"
                   style={{ fontSize: 12, padding: "6px 14px" }}
                 >
-                  Edit
+                  Edit in CMS
+                </Link>
+                <Link
+                  href={`/studio/${p.slug}`}
+                  className="btn btn-ghost"
+                  style={{ fontSize: 12, padding: "6px 10px" }}
+                  title="Temporary fallback while the CMS editor is stabilized"
+                >
+                  Legacy Studio
                 </Link>
                 <DeletePageButton slug={p.slug} title={p.title} />
               </div>

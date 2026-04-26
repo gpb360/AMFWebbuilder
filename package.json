@@ -7,16 +7,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "db:push": "prisma db push",
-    "db:seed": "tsx prisma/seed.ts",
-    "tokens:sync": "tsx scripts/sync-tokens.ts",
-    "postinstall": "prisma generate"
+    "db:migrate": "payload migrate",
+    "db:migrate:create": "payload migrate:create",
+    "tokens:sync": "tsx scripts/sync-tokens.ts"
   },
   "dependencies": {
+    "@delmaredigital/payload-puck": "^0.6.23",
     "@payloadcms/db-postgres": "^3.84.1",
     "@payloadcms/next": "^3.84.1",
     "@payloadcms/richtext-lexical": "^3.84.1",
-    "@prisma/client": "^5.22.0",
     "@puckeditor/core": "^0.21.0",
     "graphql": "^16.13.2",
     "lucide-react": "^1.8.0",
@@ -30,7 +29,6 @@
     "@types/node": "^22.9.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "prisma": "^5.22.0",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3"
   }

@@ -120,7 +120,6 @@ export function SeoPanel({
   const [analyzing, setAnalyzing] = useState(false);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
-  const [analyzeModel, setAnalyzeModel] = useState<string | null>(null);
 
   const audit = useMemo(
     () =>
@@ -161,9 +160,8 @@ export function SeoPanel({
         );
         return;
       }
-      const typed = body as { suggestions: Suggestion[]; model: string };
+      const typed = body as { suggestions: Suggestion[] };
       setSuggestions(typed.suggestions);
-      setAnalyzeModel(typed.model);
     } catch (e) {
       setAnalyzeError(e instanceof Error ? e.message : "Analysis failed");
     } finally {
@@ -199,7 +197,7 @@ export function SeoPanel({
           bottom: 0,
           width: 420,
           maxWidth: "100vw",
-          background: "var(--surface)",
+          background: "var(--theme-elevation-0, var(--surface, #fff))",
           boxShadow: "-4px 0 24px rgba(0,0,0,0.12)",
           zIndex: 70,
           display: "flex",
@@ -210,7 +208,8 @@ export function SeoPanel({
         <header
           style={{
             padding: "16px 20px",
-            borderBottom: "1px solid var(--outline-variant)",
+            borderBottom:
+              "1px solid var(--theme-elevation-150, var(--outline-variant, #e5e7eb))",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
@@ -221,7 +220,7 @@ export function SeoPanel({
             <div
               style={{
                 fontSize: 12,
-                color: "var(--on-surface-dim)",
+                color: "var(--theme-elevation-500, var(--on-surface-dim, #6b7280))",
                 marginTop: 2,
               }}
             >
@@ -237,7 +236,8 @@ export function SeoPanel({
               border: "none",
               fontSize: 20,
               cursor: "pointer",
-              color: "var(--on-surface-variant)",
+              color:
+                "var(--theme-elevation-600, var(--on-surface-variant, #4b5563))",
               padding: 4,
             }}
           >
@@ -252,7 +252,8 @@ export function SeoPanel({
               alignItems: "center",
               gap: 16,
               padding: "12px 16px",
-              background: "var(--surface-lowest)",
+              background:
+                "var(--theme-elevation-50, var(--surface-lowest, #f9fafb))",
               borderRadius: 12,
               marginBottom: 18,
             }}
@@ -285,7 +286,8 @@ export function SeoPanel({
               <div
                 style={{
                   fontSize: 12,
-                  color: "var(--on-surface-dim)",
+                  color:
+                    "var(--theme-elevation-500, var(--on-surface-dim, #6b7280))",
                   marginTop: 2,
                 }}
               >
@@ -298,9 +300,15 @@ export function SeoPanel({
 
           <h3 style={sectionHeading}>Automated checks</h3>
           {audit.findings.length === 0 ? (
-            <p style={{ fontSize: 13, color: "var(--on-surface-dim)" }}>
+            <p
+              style={{
+                fontSize: 13,
+                color:
+                  "var(--theme-elevation-500, var(--on-surface-dim, #6b7280))",
+              }}
+            >
               No issues found. Click below for contextual suggestions from
-              Claude.
+              the assistant.
             </p>
           ) : (
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
@@ -316,12 +324,13 @@ export function SeoPanel({
           <p
             style={{
               fontSize: 12,
-              color: "var(--on-surface-dim)",
+              color:
+                "var(--theme-elevation-500, var(--on-surface-dim, #6b7280))",
               marginBottom: 12,
               lineHeight: 1.5,
             }}
           >
-            Claude reads your whole page and suggests specific changes
+            The assistant reads your whole page and suggests specific changes
             based on what <em>this</em> page is supposed to do (inferred
             from its URL slug).
           </p>
@@ -335,8 +344,8 @@ export function SeoPanel({
             {analyzing
               ? "Analyzing…"
               : suggestions.length > 0
-              ? "Re-analyze with Claude"
-              : "Analyze with Claude"}
+              ? "Re-analyze page"
+              : "Analyze page"}
           </button>
 
           {analyzeError && (
@@ -359,14 +368,14 @@ export function SeoPanel({
               <div
                 style={{
                   fontSize: 11,
-                  color: "var(--on-surface-dim)",
+                color:
+                  "var(--theme-elevation-500, var(--on-surface-dim, #6b7280))",
                   marginTop: 14,
                   marginBottom: 8,
                 }}
               >
                 {suggestions.length} suggestion
                 {suggestions.length === 1 ? "" : "s"}
-                {analyzeModel ? ` · ${analyzeModel}` : ""}
               </div>
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {suggestions.map((s, i) => (
@@ -386,7 +395,7 @@ const sectionHeading: React.CSSProperties = {
   fontWeight: 700,
   textTransform: "uppercase",
   letterSpacing: "0.08em",
-  color: "var(--on-surface-variant)",
+  color: "var(--theme-elevation-600, var(--on-surface-variant, #4b5563))",
   margin: "0 0 10px 0",
 };
 
@@ -402,7 +411,7 @@ function FindingRow({ finding }: { finding: SeoFinding }) {
       style={{
         padding: "10px 12px",
         marginBottom: 8,
-        background: "var(--surface-lowest)",
+        background: "var(--theme-elevation-50, var(--surface-lowest, #f9fafb))",
         borderRadius: 8,
         borderLeft: `3px solid ${tone}`,
         fontSize: 13,
@@ -497,7 +506,7 @@ function SuggestionRow({ suggestion }: { suggestion: Suggestion }) {
       style={{
         padding: "12px 14px",
         marginBottom: 10,
-        background: "var(--surface-lowest)",
+        background: "var(--theme-elevation-50, var(--surface-lowest, #f9fafb))",
         borderRadius: 10,
         borderLeft: `3px solid ${priTone}`,
         fontSize: 13,
@@ -544,7 +553,13 @@ function SuggestionRow({ suggestion }: { suggestion: Suggestion }) {
         )}
       </div>
       <div style={{ fontWeight: 600, marginBottom: 4 }}>{suggestion.change}</div>
-      <div style={{ fontSize: 12, color: "var(--on-surface-variant)" }}>
+      <div
+        style={{
+          fontSize: 12,
+          color:
+            "var(--theme-elevation-600, var(--on-surface-variant, #4b5563))",
+        }}
+      >
         {suggestion.reason}
       </div>
     </li>

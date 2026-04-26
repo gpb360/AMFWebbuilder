@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import type { Metadata } from "next";
 import type { Data } from "@puckeditor/core";
-import { prisma } from "@/lib/db";
+import { getPayloadClient } from "@/lib/payload";
+import { findPageBySlug } from "@/lib/db-helpers";
 import { PageRenderer } from "@/components/PageRenderer";
 import { AbClickTracker } from "@/components/AbClickTracker";
 import type { PageSeo } from "@/lib/seo-types";
@@ -19,12 +20,6 @@ function slugFromParams(slug?: string[]): string {
   return slug?.join("/") || "home";
 }
 
-/**
- * Resolves what to actually render: the bucketed variant if any are
- * published, otherwise the page's publishedData. Returns null if the page
- * has nothing live at all. Centralized here so generateMetadata and the
- * default export agree on what the visitor sees.
- */
 async function resolveServed(pageSlug: string): Promise<{
   pageTitle: string;
   data: Data | null;
@@ -33,20 +28,23 @@ async function resolveServed(pageSlug: string): Promise<{
   bucketKey: string;
   experimentActive: boolean;
 } | null> {
-  const page = await prisma.page.findUnique({
-    where: { slug: pageSlug },
-    include: {
-      variants: {
-        select: { id: true, weight: true, publishedAt: true, content: true },
-      },
-    },
-  });
+  const page = await findPageBySlug(pageSlug, { draft: false });
   if (!page) return null;
+
+  const payload = await getPayloadClient();
+  const variantsResult = await payload.find({
+    collection: "variants",
+    where: { page: { equals: page.id } },
+    sort: "createdAt",
+    depth: 0,
+    limit: 100,
+  });
+  const pageVariants = variantsResult.docs;
 
   const cookieStore = await cookies();
   const bucketKey = cookieStore.get(AB_COOKIE_NAME)?.value ?? "anonymous";
 
-  const eligible: BucketableVariant[] = page.variants.map((v) => ({
+  const eligible: BucketableVariant[] = pageVariants.map((v: any) => ({
     id: v.id,
     weight: v.weight,
     publishedAt: v.publishedAt,
@@ -56,15 +54,14 @@ async function resolveServed(pageSlug: string): Promise<{
 
   let served: Data | null = null;
   let variantId: string | null = null;
-  let seo: PageSeo | null = page.seo ? (JSON.parse(page.seo) as PageSeo) : null;
+  let seo: PageSeo | null = coercePageSeo(page.seo);
 
   if (picked) {
-    const variantRow = page.variants.find((v) => v.id === picked.id);
+    const variantRow = pageVariants.find((v: any) => v.id === picked.id);
     if (variantRow) {
       try {
-        served = JSON.parse(variantRow.content) as Data;
+        served = variantRow.content as Data;
         variantId = picked.id;
-        // Variant may carry its own SEO root props — use them if present.
         const vSeo = extractSeoFromData(served);
         if (vSeo) seo = vSeo;
       } catch {
@@ -73,13 +70,17 @@ async function resolveServed(pageSlug: string): Promise<{
     }
   }
 
-  // Fall through to publishedData when:
-  //   - bucketing chose Control (picked === null while experimentActive), OR
-  //   - there's no active experiment at all, OR
-  //   - the picked variant's content was corrupt
+  if (!served && page.puckData) {
+    try {
+      served = page.puckData as Data;
+    } catch {
+      served = null;
+    }
+  }
+
   if (!served && page.publishedData) {
     try {
-      served = JSON.parse(page.publishedData) as Data;
+      served = page.publishedData as Data;
     } catch {
       served = null;
     }
@@ -113,29 +114,53 @@ function extractSeoFromData(data: Data): PageSeo | null {
   return hasData ? seo : null;
 }
 
-/**
- * Fire-and-forget impression logger. Swallows errors — the visitor should
- * never see a 500 because our analytics table went down.
- *
- * variantId=null means the bucket landed on Control (page.publishedData).
- */
-function logImpression(
+function coercePageSeo(value: unknown): PageSeo | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+
+  const record = value as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
+  const bool = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+  const keywords = Array.isArray(record.keywords)
+    ? record.keywords.filter((keyword): keyword is string => typeof keyword === "string")
+    : undefined;
+
+  const seo: PageSeo = {
+    title: str(record.title),
+    description: str(record.description),
+    ogImage: str(record.ogImage),
+    canonicalUrl: str(record.canonicalUrl),
+    noindex: bool(record.noindex),
+    keywords,
+  };
+  const hasData = Object.values(seo).some(
+    (v) =>
+      v !== undefined &&
+      v !== "" &&
+      v !== false &&
+      (!Array.isArray(v) || v.length > 0)
+  );
+  return hasData ? seo : null;
+}
+
+async function logImpression(
   pageSlug: string,
   variantId: string | null,
   bucketKey: string
-): void {
-  prisma.event
-    .create({
+): Promise<void> {
+  try {
+    const payload = await getPayloadClient();
+    await payload.create({
+      collection: "events",
       data: {
+        variant: variantId,
         pageSlug,
-        variantId,
-        bucketKey,
         kind: "impression",
+        bucketKey,
       },
-    })
-    .catch(() => {
-      /* never block render */
     });
+  } catch {
+    /* never block render */
+  }
 }
 
 export async function generateMetadata({
@@ -179,19 +204,12 @@ export default async function PublicPage({
   const served = await resolveServed(pageSlug);
   if (!served || !served.data) notFound();
 
-  // Log an impression for every visitor touching a page with an active
-  // experiment — including those bucketed into Control (variantId=null).
   if (served.experimentActive) {
     logImpression(pageSlug, served.variantId, served.bucketKey);
   }
 
   return (
     <div
-      // Data attributes let the client-side click tracker attribute a
-      // conversion to the right variant (or Control) without needing
-      // cookie access. When experimentActive is true and variantId is
-      // empty, the tracker still fires — control needs its conversions
-      // counted too.
       data-ab-variant={served.variantId ?? ""}
       data-ab-slug={pageSlug}
       data-ab-active={served.experimentActive ? "true" : "false"}

@@ -1,10 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/lib/db";
-
-/**
- * GET  /api/pages/[slug]/variants       — list variants + aggregated stats
- * POST /api/pages/[slug]/variants       — create a variant (seeds from draft)
- */
+import { getPayloadClient } from "@/lib/payload";
+import { findPageBySlug, getEventStatsByVariants } from "@/lib/db-helpers";
 
 export async function GET(
   _req: NextRequest,
@@ -12,42 +8,33 @@ export async function GET(
 ) {
   const { slug } = await params;
 
-  const page = await prisma.page.findUnique({
-    where: { slug },
-    include: {
-      variants: { orderBy: { createdAt: "asc" } },
-    },
-  });
+  const page = await findPageBySlug(slug);
   if (!page) {
     return NextResponse.json({ error: "page not found" }, { status: 404 });
   }
 
-  // Aggregate events per variant in one query each. Small tables on
-  // SQLite — fine for demo scale.
-  const variantIds = page.variants.map((v) => v.id);
-  const grouped = await prisma.event.groupBy({
-    by: ["variantId", "kind"],
-    where: { variantId: { in: variantIds } },
-    _count: { _all: true },
+  const payload = await getPayloadClient();
+  const variantsResult = await payload.find({
+    collection: "variants",
+    where: { page: { equals: page.id } },
+    sort: "createdAt",
+    depth: 0,
+    limit: 100,
   });
+  const pageVariants = variantsResult.docs;
 
-  const stats: Record<string, { impressions: number; conversions: number }> = {};
-  for (const v of variantIds) stats[v] = { impressions: 0, conversions: 0 };
-  for (const row of grouped) {
-    if (!row.variantId || !stats[row.variantId]) continue;
-    if (row.kind === "impression") stats[row.variantId].impressions = row._count._all;
-    else if (row.kind === "conversion") stats[row.variantId].conversions = row._count._all;
-  }
+  const variantIds = pageVariants.map((v: any) => v.id);
+  const stats = await getEventStatsByVariants(variantIds);
 
   return NextResponse.json({
     slug: page.slug,
     title: page.title,
-    pagePublishedAt: page.publishedAt,
-    variants: page.variants.map((v) => ({
+    pagePublishedAt: page.publishedAt ?? null,
+    variants: pageVariants.map((v: any) => ({
       id: v.id,
       label: v.label,
       weight: v.weight,
-      publishedAt: v.publishedAt,
+      publishedAt: v.publishedAt ?? null,
       createdAt: v.createdAt,
       updatedAt: v.updatedAt,
       impressions: stats[v.id].impressions,
@@ -62,7 +49,7 @@ export async function POST(
 ) {
   const { slug } = await params;
 
-  const page = await prisma.page.findUnique({ where: { slug } });
+  const page = await findPageBySlug(slug);
   if (!page) {
     return NextResponse.json({ error: "page not found" }, { status: 404 });
   }
@@ -74,22 +61,21 @@ export async function POST(
     /* body optional */
   }
 
-  const existing = await prisma.variant.count({ where: { pageSlug: slug } });
-  // Auto-label: first variant is "B" (the page itself acts as control "A"),
-  // subsequent are C, D, ...
-  const autoLabel = String.fromCharCode(66 + existing); // 66 = "B"
+  const payload = await getPayloadClient();
+  const existing = await payload.count({
+    collection: "variants",
+    where: { page: { equals: page.id } },
+  });
+  const autoLabel = String.fromCharCode(66 + existing.totalDocs);
   const label = body.label?.trim() || `Variant ${autoLabel}`;
 
-  // Seed from the current draft so designers can iterate from whatever
-  // they were just editing. They can then edit the variant separately.
-  const created = await prisma.variant.create({
+  const created = await payload.create({
+    collection: "variants",
     data: {
-      pageSlug: slug,
+      page: page.id,
       label,
       content: page.draftData,
       weight: 50,
-      // Variants are created as drafts — designer explicitly publishes
-      // them (sets publishedAt) to start serving traffic.
       publishedAt: null,
     },
   });
