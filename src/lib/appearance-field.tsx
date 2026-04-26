@@ -7,11 +7,11 @@ import { DEFAULT_APPEARANCE, type Appearance } from "@/lib/appearance";
 
 export const appearanceField: ObjectField<Appearance> = {
   type: "object",
-  label: "Appearance",
+  label: "Design",
   objectFields: {
     bg: {
       type: "custom",
-      label: "Background color",
+      label: "Background",
       render: ({ value, onChange }) => (
         <ColorField
           value={value as string | undefined}
@@ -31,7 +31,7 @@ export const appearanceField: ObjectField<Appearance> = {
     },
     fg: {
       type: "custom",
-      label: "Text color",
+      label: "Text",
       render: ({ value, onChange }) => (
         <ColorField
           value={value as string | undefined}
@@ -41,7 +41,7 @@ export const appearanceField: ObjectField<Appearance> = {
     },
     accent: {
       type: "custom",
-      label: "Accent color (kickers, numbers, stats)",
+      label: "Accent",
       render: ({ value, onChange }) => (
         <ColorField
           value={value as string | undefined}
@@ -74,7 +74,7 @@ export const appearanceField: ObjectField<Appearance> = {
     },
     headingSize: {
       type: "custom",
-      label: "Heading size override",
+      label: "Heading size",
       render: ({ value, onChange }) => (
         <SliderField
           value={value as number | undefined}
