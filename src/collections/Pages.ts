@@ -2,7 +2,6 @@ import {
   createEditorVersionField,
   createIsHomepageUniqueHook,
   createPageLayoutField,
-  generatePuckEditField,
   isHomepageField,
   puckDataField,
 } from "@delmaredigital/payload-puck/plugin";
@@ -10,6 +9,7 @@ import type { Access, CollectionConfig, Field } from "payload";
 import type { PageSeo } from "@/lib/seo-types";
 
 const PAGES_SLUG = "pages";
+const EDITOR_PATH_PATTERN = "/admin/editor/pages/{id}";
 
 const signedIn: Access = ({ req }) => Boolean(req.user);
 const editorVersionField = createEditorVersionField("puck", true);
@@ -24,6 +24,23 @@ const visualEditorVersionField = {
     description: "Which editing experience was used to create this page",
   },
 } as Field;
+
+const visualEditorField: Field = {
+  name: "visualEditor",
+  type: "ui",
+  admin: {
+    position: "sidebar",
+    components: {
+      Field: "@/components/admin/VisualEditorLink#VisualEditorButton",
+      Cell: "@/components/admin/VisualEditorLink#VisualEditorCell",
+    },
+    custom: {
+      collectionSlug: PAGES_SLUG,
+      editorPathPattern: EDITOR_PATH_PATTERN,
+      label: "Visual Editor",
+    },
+  },
+};
 
 type PuckDataEnvelope = {
   root?: {
@@ -68,7 +85,7 @@ export const Pages: CollectionConfig = {
   labels: { singular: "Page", plural: "Pages" },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "slug", "puckEdit", "updatedAt"],
+    defaultColumns: ["title", "slug", "visualEditor", "updatedAt"],
   },
   access: {
     read: signedIn,
@@ -155,10 +172,6 @@ export const Pages: CollectionConfig = {
     visualEditorVersionField,
     createPageLayoutField(),
     isHomepageField,
-    generatePuckEditField(PAGES_SLUG, {
-      buttonLabel: "Visual Editor",
-      buttonPosition: "sidebar",
-      editorPathPattern: "/admin/editor/pages/{id}",
-    }),
+    visualEditorField,
   ],
 };
