@@ -37,7 +37,7 @@ export default async function StudioIndex() {
               boxShadow: "inset 0 0 0 1.5px var(--primary)",
             }}
           >
-            Import from Figma
+            Import Design
           </Link>
           <Link href="/studio/new" className="btn btn-primary">
             + New page

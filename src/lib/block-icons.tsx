@@ -25,6 +25,7 @@ import {
   PanelTop,
   PanelBottom,
   Film,
+  PackageOpen,
   type LucideIcon,
 } from "lucide-react";
 
@@ -33,6 +34,7 @@ export const BLOCK_ICON: Record<string, LucideIcon> = {
   Section: LayoutTemplate,
   Columns: Columns3,
   Grid: LayoutGrid,
+  ElementContainer: PackageOpen,
 
   // Text
   Heading: HeadingIcon,

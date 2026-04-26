@@ -1,6 +1,6 @@
 /**
  * Thin Figma helpers — parses design/file/make URLs and pulls frame images
- * via the Figma REST API. Used by the /api/pages/import-figma endpoint.
+ * via the Figma REST API. Used by the shared design import endpoint.
  */
 
 export type FigmaTarget = {

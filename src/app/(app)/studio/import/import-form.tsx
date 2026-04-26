@@ -1,17 +1,23 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type CSSProperties, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
+type SourceType = "stitch-html" | "figma-url";
+
 type ImportResponse = {
+  id?: string;
   slug: string;
   title: string;
+  editorUrl?: string;
+  sourceType?: SourceType;
   aiTranslated?: boolean;
   translationModel?: string | null;
-  translationVia?: "cli" | "api" | null;
+  translationVia?: "cli" | "api" | "local" | null;
   translationError?: string | null;
   blockCount?: number;
+  usedElementFallback?: boolean;
 };
 
 function slugify(input: string): string {
@@ -24,9 +30,12 @@ function slugify(input: string): string {
     .replace(/^-|-$/g, "");
 }
 
-export function ImportFigmaForm() {
+export function ImportDesignForm() {
   const router = useRouter();
+  const [sourceType, setSourceType] = useState<SourceType>("stitch-html");
   const [figmaUrl, setFigmaUrl] = useState("");
+  const [html, setHtml] = useState("");
+  const [css, setCss] = useState("");
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
@@ -34,32 +43,55 @@ export function ImportFigmaForm() {
   const [pending, setPending] = useState(false);
   const [progressMsg, setProgressMsg] = useState<string | null>(null);
 
-  function onTitleChange(v: string) {
-    setTitle(v);
-    if (!slugEdited) setSlug(slugify(v));
+  function onTitleChange(value: string) {
+    setTitle(value);
+    if (!slugEdited) setSlug(slugify(value));
   }
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
     setError(null);
-    if (!figmaUrl.trim() || !title.trim() || !slug.trim()) {
-      setError("Figma URL, title, and slug are all required.");
+
+    if (!title.trim() || !slug.trim()) {
+      setError("Page title and slug are required.");
+      return;
+    }
+
+    if (sourceType === "stitch-html" && !html.trim()) {
+      setError("Paste the Stitch HTML export before importing.");
+      return;
+    }
+
+    if (sourceType === "figma-url" && !figmaUrl.trim()) {
+      setError("Paste a Figma frame URL before importing.");
       return;
     }
 
     setPending(true);
-    setProgressMsg("Fetching Figma frame and asking Claude to translate…");
-    const res = await fetch("/api/pages/import-figma", {
+    setProgressMsg(
+      sourceType === "stitch-html"
+        ? "Reading Stitch HTML/CSS and translating into editable blocks..."
+        : "Fetching Figma frame and translating into editable blocks..."
+    );
+
+    const res = await fetch("/api/pages/import-design", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ figmaUrl, title, slug }),
+      body: JSON.stringify({
+        sourceType,
+        figmaUrl,
+        html,
+        css,
+        title,
+        slug,
+      }),
     });
 
     if (!res.ok) {
       const body = (await res.json().catch(() => ({ error: "import failed" }))) as {
         error?: string;
       };
-      setError(body.error ?? "Could not import from Figma.");
+      setError(body.error ?? "Could not import this design.");
       setPending(false);
       setProgressMsg(null);
       return;
@@ -73,57 +105,108 @@ export function ImportFigmaForm() {
           : body.translationVia === "api"
           ? " via Anthropic API"
           : "";
+      const fallback =
+        body.usedElementFallback && sourceType === "stitch-html"
+          ? " Some complex regions landed as Element Containers."
+          : "";
       setProgressMsg(
-        `Translated ${body.blockCount ?? 0} blocks with ${body.translationModel ?? "Claude"}${via} — opening editor…`
+        `Translated ${body.blockCount ?? 0} blocks with ${
+          body.translationModel ?? "Claude"
+        }${via}.${fallback} Opening CMS editor...`
+      );
+    } else if (body?.translationVia === "local") {
+      const fallback =
+        body.usedElementFallback
+          ? " Some complex regions landed as Element Containers."
+          : " Obvious sections became native editable blocks.";
+      setProgressMsg(
+        `Claude translation was unavailable, so the local importer created ${
+          body.blockCount ?? 0
+        } editable block${body.blockCount === 1 ? "" : "s"}.${fallback} Opening CMS editor...`
       );
     } else if (body?.translationError) {
       setProgressMsg(
-        `AI translation skipped (${body.translationError}). Opening editor with reference image…`
+        `Translation skipped (${body.translationError}). Opening CMS editor...`
       );
     }
-    // Small delay so the status message is readable before the redirect.
-    setTimeout(() => router.push(`/studio/${slug}`), 600);
+
+    const destination =
+      body?.editorUrl ?? (body?.id ? `/admin/editor/pages/${body.id}` : `/studio/${slug}`);
+    setTimeout(() => router.push(destination), 600);
   }
-
-  const fieldStyle: React.CSSProperties = {
-    width: "100%",
-    padding: "12px 14px",
-    background: "var(--surface-lowest)",
-    border: "1px solid var(--outline-variant)",
-    borderRadius: "var(--radius-md)",
-    fontSize: 15,
-    fontFamily: "inherit",
-  };
-
-  const labelStyle: React.CSSProperties = {
-    display: "block",
-    fontSize: 13,
-    fontWeight: 600,
-    marginBottom: 6,
-  };
 
   return (
     <form onSubmit={onSubmit}>
-      <label htmlFor="figmaUrl" style={labelStyle}>
-        Figma frame URL
-      </label>
-      <input
-        id="figmaUrl"
-        type="url"
-        value={figmaUrl}
-        onChange={(e) => setFigmaUrl(e.target.value)}
-        placeholder="https://www.figma.com/design/abc123.../?node-id=10-42"
-        autoFocus
-        style={{
-          ...fieldStyle,
-          marginBottom: 6,
-          fontFamily: "ui-monospace, monospace",
-          fontSize: 13,
-        }}
-      />
-      <p style={{ fontSize: 12, color: "var(--on-surface-dim)", marginBottom: 18 }}>
-        Right-click a frame in Figma → Copy link → paste here.
-      </p>
+      <fieldset style={sourceSelectorStyle}>
+        <legend style={labelStyle}>Import source</legend>
+        <SourceChoice
+          active={sourceType === "stitch-html"}
+          label="Stitch HTML/CSS"
+          description="Paste exported code from Stitch. Best first POC path."
+          onClick={() => setSourceType("stitch-html")}
+        />
+        <SourceChoice
+          active={sourceType === "figma-url"}
+          label="Figma frame URL"
+          description="Use the existing Figma frame importer as a fallback path."
+          onClick={() => setSourceType("figma-url")}
+        />
+      </fieldset>
+
+      {sourceType === "stitch-html" ? (
+        <>
+          <label htmlFor="stitchHtml" style={labelStyle}>
+            Stitch HTML
+          </label>
+          <textarea
+            id="stitchHtml"
+            value={html}
+            onChange={(event) => setHtml(event.target.value)}
+            placeholder={'<section class="hero">...</section>'}
+            autoFocus
+            style={{ ...fieldStyle, minHeight: 190, fontFamily: monoFont }}
+          />
+          <p style={helpStyle}>
+            Paste the HTML body or component markup from Stitch. Scripts and unsafe
+            tags are stripped before rendering.
+          </p>
+
+          <label htmlFor="stitchCss" style={labelStyle}>
+            Stitch CSS <span style={{ color: "var(--on-surface-dim)" }}>(optional)</span>
+          </label>
+          <textarea
+            id="stitchCss"
+            value={css}
+            onChange={(event) => setCss(event.target.value)}
+            placeholder=".hero { display: grid; gap: 24px; }"
+            style={{ ...fieldStyle, minHeight: 130, fontFamily: monoFont }}
+          />
+          <p style={helpStyle}>
+            CSS is scoped inside a sandboxed Element Container when fallback is
+            needed, so it cannot spill into the CMS chrome.
+          </p>
+        </>
+      ) : (
+        <>
+          <label htmlFor="figmaUrl" style={labelStyle}>
+            Figma frame URL
+          </label>
+          <input
+            id="figmaUrl"
+            type="url"
+            value={figmaUrl}
+            onChange={(event) => setFigmaUrl(event.target.value)}
+            placeholder="https://www.figma.com/design/abc123.../?node-id=10-42"
+            autoFocus
+            style={{
+              ...fieldStyle,
+              fontFamily: monoFont,
+              fontSize: 13,
+            }}
+          />
+          <p style={helpStyle}>Right-click a frame in Figma, copy link, paste here.</p>
+        </>
+      )}
 
       <label htmlFor="title" style={labelStyle}>
         Page title
@@ -132,8 +215,8 @@ export function ImportFigmaForm() {
         id="title"
         type="text"
         value={title}
-        onChange={(e) => onTitleChange(e.target.value)}
-        placeholder="Sell my car landing page"
+        onChange={(event) => onTitleChange(event.target.value)}
+        placeholder="Stitch landing page concept"
         style={{ ...fieldStyle, marginBottom: 16 }}
       />
 
@@ -141,67 +224,27 @@ export function ImportFigmaForm() {
         URL slug
       </label>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 20 }}>
-        <span
-          style={{
-            padding: "12px 10px",
-            background: "var(--surface-low)",
-            border: "1px solid var(--outline-variant)",
-            borderRight: 0,
-            borderRadius: "var(--radius-md) 0 0 var(--radius-md)",
-            fontSize: 14,
-            color: "var(--on-surface-variant)",
-            fontFamily: "ui-monospace, monospace",
-          }}
-        >
-          /
-        </span>
+        <span style={slugPrefixStyle}>/</span>
         <input
           id="slug"
           type="text"
           value={slug}
-          onChange={(e) => {
-            setSlug(slugify(e.target.value));
+          onChange={(event) => {
+            setSlug(slugify(event.target.value));
             setSlugEdited(true);
           }}
-          placeholder="sell-my-car"
+          placeholder="stitch-landing-page"
           style={{
             ...fieldStyle,
             borderRadius: "0 var(--radius-md) var(--radius-md) 0",
-            fontFamily: "ui-monospace, monospace",
+            fontFamily: monoFont,
             fontSize: 14,
           }}
         />
       </div>
 
-      {error && (
-        <div
-          style={{
-            color: "var(--secondary)",
-            fontSize: 14,
-            marginBottom: 16,
-            padding: "10px 12px",
-            background: "rgba(184, 0, 73, 0.08)",
-            borderRadius: "var(--radius-sm)",
-          }}
-        >
-          {error}
-        </div>
-      )}
-
-      {progressMsg && !error && (
-        <div
-          style={{
-            color: "var(--primary)",
-            fontSize: 14,
-            marginBottom: 16,
-            padding: "10px 12px",
-            background: "rgba(0, 104, 96, 0.08)",
-            borderRadius: "var(--radius-sm)",
-          }}
-        >
-          {progressMsg}
-        </div>
-      )}
+      {error && <div style={errorStyle}>{error}</div>}
+      {progressMsg && !error && <div style={progressStyle}>{progressMsg}</div>}
 
       <div style={{ display: "flex", gap: 12 }}>
         <button
@@ -210,31 +253,134 @@ export function ImportFigmaForm() {
           className="btn btn-primary"
           style={{ flex: 1, justifyContent: "center" }}
         >
-          {pending ? "Importing from Figma…" : "Import frame"}
+          {pending
+            ? "Importing design..."
+            : sourceType === "stitch-html"
+            ? "Import Stitch design"
+            : "Import Figma frame"}
         </button>
         <Link href="/studio" className="btn btn-ghost">
           Cancel
         </Link>
       </div>
 
-      <p
-        style={{
-          fontSize: 12,
-          color: "var(--on-surface-dim)",
-          marginTop: 18,
-          lineHeight: 1.5,
-        }}
-      >
-        With <code style={{ fontFamily: "ui-monospace, monospace" }}>FIGMA_TOKEN</code>{" "}
-        in <code style={{ fontFamily: "ui-monospace, monospace" }}>.env</code>{" "}
-        and the <code style={{ fontFamily: "ui-monospace, monospace" }}>claude</code>{" "}
-        CLI logged in on this machine, we auto-translate the frame into real,
-        editable CarDoor blocks — using your existing Claude Code subscription,
-        no extra API key. Without Claude Code, you get a reference screenshot
-        to rebuild manually. Translation is a starting point — expect to
-        refine copy and swap composite blocks where the intent didn&apos;t
-        come through.
+      <p style={footnoteStyle}>
+        The importer tries to create native CarDoor blocks first. Anything too
+        custom lands in an Element Container, so the designer can drag it around
+        now and we can progressively replace it with real blocks later.
       </p>
     </form>
   );
 }
+
+function SourceChoice({
+  active,
+  label,
+  description,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  description: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        ...sourceChoiceStyle,
+        borderColor: active ? "var(--primary)" : "var(--outline-variant)",
+        boxShadow: active ? "inset 0 0 0 1px var(--primary)" : "none",
+        color: active ? "var(--primary)" : "var(--on-surface)",
+      }}
+    >
+      <strong style={{ display: "block", marginBottom: 4 }}>{label}</strong>
+      <span style={{ color: "var(--on-surface-variant)", fontSize: 12 }}>
+        {description}
+      </span>
+    </button>
+  );
+}
+
+const monoFont = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
+const fieldStyle: CSSProperties = {
+  width: "100%",
+  padding: "12px 14px",
+  background: "var(--surface-lowest)",
+  border: "1px solid var(--outline-variant)",
+  borderRadius: "var(--radius-md)",
+  fontSize: 15,
+  fontFamily: "inherit",
+  marginBottom: 6,
+};
+
+const labelStyle: CSSProperties = {
+  display: "block",
+  fontSize: 13,
+  fontWeight: 700,
+  marginBottom: 6,
+};
+
+const helpStyle: CSSProperties = {
+  fontSize: 12,
+  color: "var(--on-surface-dim)",
+  marginBottom: 18,
+  lineHeight: 1.45,
+};
+
+const sourceSelectorStyle: CSSProperties = {
+  border: 0,
+  display: "grid",
+  gap: 10,
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  margin: "0 0 20px",
+  padding: 0,
+};
+
+const sourceChoiceStyle: CSSProperties = {
+  background: "var(--surface-lowest)",
+  border: "1px solid var(--outline-variant)",
+  borderRadius: "var(--radius-md)",
+  cursor: "pointer",
+  fontFamily: "inherit",
+  padding: "12px 14px",
+  textAlign: "left",
+};
+
+const slugPrefixStyle: CSSProperties = {
+  padding: "12px 10px",
+  background: "var(--surface-low)",
+  border: "1px solid var(--outline-variant)",
+  borderRight: 0,
+  borderRadius: "var(--radius-md) 0 0 var(--radius-md)",
+  fontSize: 14,
+  color: "var(--on-surface-variant)",
+  fontFamily: monoFont,
+};
+
+const errorStyle: CSSProperties = {
+  color: "var(--secondary)",
+  fontSize: 14,
+  marginBottom: 16,
+  padding: "10px 12px",
+  background: "rgba(184, 0, 73, 0.08)",
+  borderRadius: "var(--radius-sm)",
+};
+
+const progressStyle: CSSProperties = {
+  color: "var(--primary)",
+  fontSize: 14,
+  marginBottom: 16,
+  padding: "10px 12px",
+  background: "rgba(0, 104, 96, 0.08)",
+  borderRadius: "var(--radius-sm)",
+};
+
+const footnoteStyle: CSSProperties = {
+  fontSize: 12,
+  color: "var(--on-surface-dim)",
+  marginTop: 18,
+  lineHeight: 1.5,
+};

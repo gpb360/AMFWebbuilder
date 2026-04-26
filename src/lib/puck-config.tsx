@@ -9,6 +9,10 @@ import { FinalCTA, type FinalCTAProps } from "@/components/blocks/FinalCTA";
 import { Section, type SectionProps } from "@/components/blocks/Section";
 import { Columns, type ColumnsProps } from "@/components/blocks/Columns";
 import { Grid, type GridProps } from "@/components/blocks/Grid";
+import {
+  ElementContainer,
+  type ElementContainerProps,
+} from "@/components/blocks/ElementContainer";
 import { Heading, type HeadingProps } from "@/components/blocks/Heading";
 import { Paragraph, type ParagraphProps } from "@/components/blocks/Paragraph";
 import { ButtonBlock, type ButtonBlockProps } from "@/components/blocks/Button";
@@ -71,6 +75,7 @@ type Components = {
   Section: SectionProps;
   Columns: ColumnsProps;
   Grid: GridProps;
+  ElementContainer: ElementContainerProps;
   Heading: HeadingProps;
   Paragraph: ParagraphProps;
   Button: ButtonBlockProps;
@@ -157,7 +162,7 @@ export const puckConfig: Config<Components, RootProps> = {
     },
     layout: {
       title: "Layout",
-      components: ["Section", "Columns", "Grid"],
+      components: ["Section", "Columns", "Grid", "ElementContainer"],
     },
     text: {
       title: "Text",
@@ -505,6 +510,103 @@ export const puckConfig: Config<Components, RootProps> = {
           appearance={appearance}
         />
       ),
+    },
+
+    ElementContainer: {
+      label: "Element Container",
+      fields: {
+        label: { type: "text", contentEditable: true },
+        html: {
+          type: "textarea",
+          label: "Raw HTML",
+        },
+        css: {
+          type: "textarea",
+          label: "Scoped CSS",
+        },
+        notes: {
+          type: "textarea",
+          label: "Importer notes",
+        },
+        maxWidth: {
+          type: "custom",
+          label: "Max width (0 = site container)",
+          render: ({ value, onChange }) => (
+            <SliderField
+              value={value as number | undefined}
+              onChange={(v) => onChange(v)}
+              min={0}
+              max={1600}
+              step={20}
+              unit="px"
+              zeroLabel="site container"
+            />
+          ),
+        },
+        height: {
+          type: "custom",
+          label: "Frame height",
+          render: ({ value, onChange }) => (
+            <SliderField
+              value={value as number | undefined}
+              onChange={(v) => onChange(v)}
+              min={160}
+              max={1600}
+              step={20}
+              unit="px"
+            />
+          ),
+        },
+        paddingY: {
+          type: "custom",
+          label: "Vertical padding",
+          render: ({ value, onChange }) => (
+            <SliderField
+              value={value as number | undefined}
+              onChange={(v) => onChange(v)}
+              min={0}
+              max={160}
+              step={4}
+              unit="px"
+            />
+          ),
+        },
+        background: {
+          type: "custom",
+          label: "Section background",
+          render: ({ value, onChange }) => (
+            <ColorField
+              value={value as string | undefined}
+              onChange={(v) => onChange(v)}
+            />
+          ),
+        },
+        radius: {
+          type: "custom",
+          label: "Corner radius",
+          render: ({ value, onChange }) => (
+            <SliderField
+              value={value as number | undefined}
+              onChange={(v) => onChange(v)}
+              min={0}
+              max={48}
+              unit="px"
+            />
+          ),
+        },
+      },
+      defaultProps: {
+        label: "Imported element",
+        html: "<div><h2>Imported element</h2><p>Paste HTML from Stitch here.</p></div>",
+        css: "",
+        notes: "Fallback wrapper for imported design regions that are not yet mapped to native blocks.",
+        maxWidth: 0,
+        height: 520,
+        paddingY: 32,
+        background: "",
+        radius: 16,
+      },
+      render: (props) => <ElementContainer {...props} />,
     },
 
     FinalCTA: {

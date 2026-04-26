@@ -1,6 +1,6 @@
-import { ImportFigmaForm } from "./import-form";
+import { ImportDesignForm } from "./import-form";
 
-export default function ImportFromFigmaPage() {
+export default function ImportDesignPage() {
   return (
     <main style={{ maxWidth: 560, margin: "80px auto", padding: "0 24px" }}>
       <div
@@ -21,14 +21,14 @@ export default function ImportFromFigmaPage() {
       >
         New
       </div>
-      <h1 style={{ fontSize: 28, marginBottom: 8 }}>Import from Figma</h1>
+      <h1 style={{ fontSize: 28, marginBottom: 8 }}>Import Design</h1>
       <p style={{ color: "var(--on-surface-variant)", marginBottom: 28 }}>
-        Paste a Figma frame URL. We pull the design, hand the tree + a
-        reference screenshot to Claude, and land you in the editor with
-        real, editable CarDoor blocks — not dead screenshots. The original
-        Figma image is pinned at the bottom so you can compare and refine.
+        Start with Stitch HTML/CSS paste or bring in a Figma frame URL. We
+        translate the design source into editable CarDoor blocks where the
+        structure is obvious, then wrap complex regions in safe draggable
+        element containers instead of flattening them into screenshots.
       </p>
-      <ImportFigmaForm />
+      <ImportDesignForm />
     </main>
   );
 }
