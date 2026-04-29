@@ -3,6 +3,9 @@ import type { CSSProperties } from "react";
 export type Appearance = {
   bg?: string;
   bgImage?: string;
+  bgImageOpacity?: number;
+  bgOverlay?: string;
+  bgOverlayOpacity?: number;
   fg?: string;
   accent?: string;
   paddingY?: number;

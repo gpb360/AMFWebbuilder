@@ -29,13 +29,18 @@ import { ColorField } from "@/components/fields/ColorField";
 import { ImageField } from "@/components/fields/ImageField";
 import { IconField } from "@/components/fields/IconField";
 import { LinkField } from "@/components/fields/LinkField";
-import { appearanceField, appearanceDefault } from "@/lib/appearance-field";
+import {
+  appearanceField,
+  appearanceDefault,
+  heroAppearanceField,
+  heroAppearanceDefault,
+} from "@/lib/appearance-field";
 
 // Shared custom field for any href — swaps the plain text input for a
 // picker that offers the page's own section ids + an external-URL mode.
 const linkField = {
   type: "custom" as const,
-  label: "Link",
+  label: "Actions · Link",
   render: ({ value, onChange }: { value: unknown; onChange: (v: string) => void }) => (
     <LinkField
       value={typeof value === "string" ? value : ""}
@@ -49,7 +54,7 @@ const linkField = {
 // link with href="#valuation" scrolls here.
 const sectionIdField = {
   type: "text" as const,
-  label: "Section ID (for #anchor links)",
+  label: "Advanced · Section ID (for #anchor links)",
 };
 
 // Puck's `root` holds page-level props that aren't tied to any block. We
@@ -100,18 +105,56 @@ type Components = {
 // see it right in the sidebar instead of buried under Appearance.
 const titleSizeField = {
   type: "custom" as const,
-  label: "Title size",
+  label: "Layout · Title size",
   render: ({ value, onChange }: { value: unknown; onChange: (v: number) => void }) => (
     <SliderField
+      contextLabel="Title size"
       value={value as number | undefined}
       onChange={(v) => onChange(v)}
       min={0}
       max={120}
       unit="px"
       zeroLabel="default"
+      description="Overrides this block's main headline only. Default keeps the responsive theme size."
     />
   ),
 };
+
+function colorField(label: string) {
+  return {
+    type: "custom" as const,
+    label,
+    render: ({
+      value,
+      onChange,
+    }: {
+      value: unknown;
+      onChange: (v: string) => void;
+    }) => (
+      <ColorField
+        contextLabel={colorContextFromLabel(label)}
+        value={value as string | undefined}
+        onChange={(v) => onChange(v)}
+      />
+    ),
+  };
+}
+
+function colorContextFromLabel(label: string) {
+  const [group, ...rest] = label.split(" · ");
+  const fieldLabel = rest.join(" · ") || label;
+  const cleanFieldLabel = fieldLabel
+    .replace(/\bcolor\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const normalized = cleanFieldLabel.toLowerCase();
+
+  if (group && ["", "text", "label", "link", "hover", "background"].includes(normalized)) {
+    return `${group} ${cleanFieldLabel}`.trim();
+  }
+
+  return cleanFieldLabel.replace(/^./, (char) => char.toUpperCase()) || "Color";
+}
 
 export const puckConfig: Config<Components, RootProps> = {
   root: {
@@ -190,24 +233,124 @@ export const puckConfig: Config<Components, RootProps> = {
     Hero: {
       label: "Hero",
       fields: {
-        eyebrow: { type: "text", contentEditable: true },
-        title: { type: "text", contentEditable: true },
-        titleSize: titleSizeField,
-        lede: { type: "textarea", contentEditable: true },
-        ctaLabel: { type: "text", contentEditable: true },
-        ctaHref: linkField,
+        eyebrow: {
+          type: "text",
+          label: "Hero text · Eyebrow/kicker",
+          contentEditable: true,
+        },
+        eyebrowColor: {
+          type: "custom",
+          label: "Hero text · Eyebrow color",
+          render: ({ value, onChange }) => (
+            <ColorField
+              contextLabel="Eyebrow text"
+              scope="hero-eyebrow"
+              value={value as string | undefined}
+              onChange={(v) => onChange(v)}
+            />
+          ),
+        },
+        title: {
+          type: "text",
+          label: "Hero text · Title (H1)",
+          contentEditable: true,
+        },
+        titleSize: {
+          type: "custom",
+          label: "Hero text · Title (H1) size",
+          render: ({ value, onChange }) => (
+            <SliderField
+              contextLabel="Title size"
+              scope="hero-title"
+              value={value as number | undefined}
+              onChange={(v) => onChange(v)}
+              min={0}
+              max={120}
+              unit="px"
+              zeroLabel="default"
+              description="Overrides the hero H1 only. Default keeps the responsive theme size."
+            />
+          ),
+        },
+        titleColor: {
+          type: "custom",
+          label: "Hero text · Title (H1) color",
+          render: ({ value, onChange }) => (
+            <ColorField
+              contextLabel="Title text"
+              scope="hero-title"
+              value={value as string | undefined}
+              onChange={(v) => onChange(v)}
+            />
+          ),
+        },
+        lede: {
+          type: "textarea",
+          label: "Hero text · Body/lede copy",
+          contentEditable: true,
+        },
+        ledeColor: {
+          type: "custom",
+          label: "Hero text · Body/lede color",
+          render: ({ value, onChange }) => (
+            <ColorField
+              contextLabel="Body text"
+              scope="hero-lede"
+              value={value as string | undefined}
+              onChange={(v) => onChange(v)}
+            />
+          ),
+        },
+        ctaLabel: {
+          type: "text",
+          label: "Button · Button label",
+          contentEditable: true,
+        },
+        ctaHref: {
+          ...linkField,
+          label: "Button · Button link",
+        },
+        ctaBgColor: {
+          type: "custom",
+          label: "Button · Button background color",
+          render: ({ value, onChange }) => (
+            <ColorField
+              contextLabel="Button background"
+              scope="hero-button"
+              value={value as string | undefined}
+              onChange={(v) => onChange(v)}
+            />
+          ),
+        },
+        ctaTextColor: {
+          type: "custom",
+          label: "Button · Button text color",
+          render: ({ value, onChange }) => (
+            <ColorField
+              contextLabel="Button text"
+              scope="hero-button"
+              value={value as string | undefined}
+              onChange={(v) => onChange(v)}
+            />
+          ),
+        },
+        appearance: heroAppearanceField,
         sectionId: sectionIdField,
-        appearance: appearanceField,
       },
       defaultProps: {
         eyebrow: "Powered by MarketCheck™",
+        eyebrowColor: "",
         title: "The smarter way to sell your car.",
         titleSize: 0,
+        titleColor: "",
         lede: "One clear, market-backed cash offer. Free home pickup. Paid in 48 hours.",
+        ledeColor: "",
         ctaLabel: "Value my car",
         ctaHref: "",
+        ctaBgColor: "",
+        ctaTextColor: "",
         sectionId: "",
-        appearance: appearanceDefault,
+        appearance: heroAppearanceDefault,
       },
       render: (props) => <Hero {...props} />,
     },
@@ -215,15 +358,19 @@ export const puckConfig: Config<Components, RootProps> = {
     HowItWorks: {
       label: "How it works",
       fields: {
-        kicker: { type: "text", contentEditable: true },
-        title: { type: "text", contentEditable: true },
-        titleSize: titleSizeField,
+        kicker: { type: "text", label: "Section headline · Kicker", contentEditable: true },
+        title: { type: "text", label: "Section headline · Title", contentEditable: true },
+        titleSize: {
+          ...titleSizeField,
+          label: "Section headline · Title size",
+        },
         steps: {
           type: "array",
+          label: "Step cards · Steps",
           arrayFields: {
-            num: { type: "text", contentEditable: true },
-            title: { type: "text", contentEditable: true },
-            desc: { type: "textarea", contentEditable: true },
+            num: { type: "text", label: "Step card · Number", contentEditable: true },
+            title: { type: "text", label: "Step card · Title", contentEditable: true },
+            desc: { type: "textarea", label: "Step card · Description", contentEditable: true },
           },
           defaultItemProps: { num: "01", title: "Step title", desc: "Step description." },
           getItemSummary: (item) => `${item.num} — ${item.title}`,
@@ -249,17 +396,21 @@ export const puckConfig: Config<Components, RootProps> = {
     WhyCardoor: {
       label: "Why CarDoor",
       fields: {
-        kicker: { type: "text", contentEditable: true },
-        title: { type: "text", contentEditable: true },
-        titleSize: titleSizeField,
-        lede: { type: "textarea", contentEditable: true },
+        kicker: { type: "text", label: "Section headline · Kicker", contentEditable: true },
+        title: { type: "text", label: "Section headline · Title", contentEditable: true },
+        titleSize: {
+          ...titleSizeField,
+          label: "Section headline · Title size",
+        },
+        lede: { type: "textarea", label: "Section headline · Supporting copy", contentEditable: true },
         items: {
           type: "array",
+          label: "Proof cards · Proof points",
           arrayFields: {
-            stat: { type: "text", contentEditable: true },
-            suffix: { type: "text", contentEditable: true },
-            title: { type: "text", contentEditable: true },
-            desc: { type: "textarea", contentEditable: true },
+            stat: { type: "text", label: "Proof card · Stat", contentEditable: true },
+            suffix: { type: "text", label: "Proof card · Stat suffix", contentEditable: true },
+            title: { type: "text", label: "Proof card · Title", contentEditable: true },
+            desc: { type: "textarea", label: "Proof card · Description", contentEditable: true },
           },
           defaultItemProps: { stat: "100%", suffix: "", title: "Feature", desc: "Description." },
           getItemSummary: (item) => `${item.stat} · ${item.title}`,
@@ -287,17 +438,21 @@ export const puckConfig: Config<Components, RootProps> = {
     Testimonials: {
       label: "Testimonials",
       fields: {
-        kicker: { type: "text", contentEditable: true },
-        title: { type: "text", contentEditable: true },
-        titleSize: titleSizeField,
-        rating: { type: "text", contentEditable: true },
-        ratingDetail: { type: "text", contentEditable: true },
+        kicker: { type: "text", label: "Section headline · Kicker", contentEditable: true },
+        title: { type: "text", label: "Section headline · Title", contentEditable: true },
+        titleSize: {
+          ...titleSizeField,
+          label: "Section headline · Title size",
+        },
+        rating: { type: "text", label: "Rating summary · Score", contentEditable: true },
+        ratingDetail: { type: "text", label: "Rating summary · Detail", contentEditable: true },
         items: {
           type: "array",
+          label: "Quote cards · Testimonials",
           arrayFields: {
-            quote: { type: "textarea", contentEditable: true },
-            name: { type: "text", contentEditable: true },
-            detail: { type: "text", contentEditable: true },
+            quote: { type: "textarea", label: "Quote card · Quote", contentEditable: true },
+            name: { type: "text", label: "Quote card · Name", contentEditable: true },
+            detail: { type: "text", label: "Quote card · Detail", contentEditable: true },
           },
           defaultItemProps: { quote: "A great quote.", name: "Seller Name", detail: "Sold a ..." },
           getItemSummary: (item) => item.name,
@@ -325,15 +480,19 @@ export const puckConfig: Config<Components, RootProps> = {
     SoldGrid: {
       label: "Sold grid",
       fields: {
-        kicker: { type: "text", contentEditable: true },
-        title: { type: "text", contentEditable: true },
-        titleSize: titleSizeField,
+        kicker: { type: "text", label: "Section headline · Kicker", contentEditable: true },
+        title: { type: "text", label: "Section headline · Title", contentEditable: true },
+        titleSize: {
+          ...titleSizeField,
+          label: "Section headline · Title size",
+        },
         items: {
           type: "array",
+          label: "Sold cards · Cards",
           arrayFields: {
-            who: { type: "text", contentEditable: true },
-            model: { type: "text", contentEditable: true },
-            price: { type: "text", contentEditable: true },
+            who: { type: "text", label: "Sold card · Seller", contentEditable: true },
+            model: { type: "text", label: "Sold card · Vehicle", contentEditable: true },
+            price: { type: "text", label: "Sold card · Price", contentEditable: true },
           },
           defaultItemProps: { who: "Name", model: "Make Model", price: "$0" },
           getItemSummary: (item) => `${item.who} · ${item.model}`,
@@ -362,14 +521,18 @@ export const puckConfig: Config<Components, RootProps> = {
     FAQ: {
       label: "FAQ",
       fields: {
-        kicker: { type: "text", contentEditable: true },
-        title: { type: "text", contentEditable: true },
-        titleSize: titleSizeField,
+        kicker: { type: "text", label: "Section headline · Kicker", contentEditable: true },
+        title: { type: "text", label: "Section headline · Title", contentEditable: true },
+        titleSize: {
+          ...titleSizeField,
+          label: "Section headline · Title size",
+        },
         items: {
           type: "array",
+          label: "FAQ list · Questions",
           arrayFields: {
-            question: { type: "text", contentEditable: true },
-            answer: { type: "textarea", contentEditable: true },
+            question: { type: "text", label: "FAQ item · Question", contentEditable: true },
+            answer: { type: "textarea", label: "FAQ item · Answer", contentEditable: true },
           },
           defaultItemProps: { question: "Question?", answer: "Answer." },
           getItemSummary: (item) => item.question,
@@ -416,7 +579,9 @@ export const puckConfig: Config<Components, RootProps> = {
       fields: {
         columnCount: {
           type: "select",
+          label: "Layout · Columns",
           options: [
+            { label: "1 column", value: 1 },
             { label: "2 columns", value: 2 },
             { label: "3 columns", value: 3 },
             { label: "4 columns", value: 4 },
@@ -424,9 +589,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         gap: {
           type: "custom",
-          label: "Gap between columns",
+          label: "Layout · Gap between columns",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Column gap"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -469,9 +635,10 @@ export const puckConfig: Config<Components, RootProps> = {
         items: { type: "slot" },
         minColumnWidth: {
           type: "custom",
-          label: "Minimum column width",
+          label: "Layout · Minimum column width",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Minimum column width"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={120}
@@ -483,9 +650,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         gap: {
           type: "custom",
-          label: "Gap",
+          label: "Layout · Gap",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Grid gap"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -515,24 +683,25 @@ export const puckConfig: Config<Components, RootProps> = {
     ElementContainer: {
       label: "Element Container",
       fields: {
-        label: { type: "text", contentEditable: true },
+        label: { type: "text", label: "Imported element · Label shown in editor", contentEditable: true },
         html: {
           type: "textarea",
-          label: "Raw HTML",
+          label: "Imported source · HTML fragment",
         },
         css: {
           type: "textarea",
-          label: "Scoped CSS",
+          label: "Advanced source · Scoped CSS",
         },
         notes: {
           type: "textarea",
-          label: "Importer notes",
+          label: "Advanced source · Importer notes",
         },
         maxWidth: {
           type: "custom",
-          label: "Max width (0 = site container)",
+          label: "Frame layout · Max width",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Max width"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -545,9 +714,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         height: {
           type: "custom",
-          label: "Frame height",
+          label: "Frame layout · Frame height",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Frame height"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={160}
@@ -559,9 +729,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         paddingY: {
           type: "custom",
-          label: "Vertical padding",
+          label: "Wrapper spacing · Top and bottom padding",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Top/bottom padding"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -573,9 +744,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         background: {
           type: "custom",
-          label: "Section background",
+          label: "Wrapper appearance · Background color",
           render: ({ value, onChange }) => (
             <ColorField
+              contextLabel="Background"
               value={value as string | undefined}
               onChange={(v) => onChange(v)}
             />
@@ -583,9 +755,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         radius: {
           type: "custom",
-          label: "Corner radius",
+          label: "Wrapper appearance · Corner radius",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Corner radius"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -599,7 +772,7 @@ export const puckConfig: Config<Components, RootProps> = {
         label: "Imported element",
         html: "<div><h2>Imported element</h2><p>Paste HTML from Stitch here.</p></div>",
         css: "",
-        notes: "Fallback wrapper for imported design regions that are not yet mapped to native blocks.",
+        notes: "Imported design fragment kept as one draggable element for review.",
         maxWidth: 0,
         height: 520,
         paddingY: 32,
@@ -612,26 +785,51 @@ export const puckConfig: Config<Components, RootProps> = {
     FinalCTA: {
       label: "Final CTA",
       fields: {
-        title: { type: "text", contentEditable: true },
-        titleSize: titleSizeField,
-        emphasis: { type: "text", contentEditable: true },
-        lede: { type: "textarea", contentEditable: true },
-        primaryLabel: { type: "text", contentEditable: true },
-        primaryHref: linkField,
-        secondaryLabel: { type: "text", contentEditable: true },
-        secondaryHref: linkField,
+        title: { type: "text", label: "CTA text · Main headline", contentEditable: true },
+        titleSize: {
+          ...titleSizeField,
+          label: "CTA text · Headline size",
+        },
+        titleColor: colorField("CTA text · Main headline color"),
+        emphasis: { type: "text", label: "CTA text · Emphasized line", contentEditable: true },
+        emphasisColor: colorField("CTA text · Emphasized line color"),
+        lede: { type: "textarea", label: "CTA text · Supporting copy", contentEditable: true },
+        ledeColor: colorField("CTA text · Supporting copy color"),
+        cardBgColor: colorField("CTA card · Card background"),
+        primaryLabel: { type: "text", label: "Primary button · Label", contentEditable: true },
+        primaryHref: {
+          ...linkField,
+          label: "Primary button · Link",
+        },
+        primaryBgColor: colorField("Primary button · Background color"),
+        primaryTextColor: colorField("Primary button · Text color"),
+        secondaryLabel: { type: "text", label: "Secondary button · Label", contentEditable: true },
+        secondaryHref: {
+          ...linkField,
+          label: "Secondary button · Link",
+        },
+        secondaryBgColor: colorField("Secondary button · Background color"),
+        secondaryTextColor: colorField("Secondary button · Text color"),
         sectionId: sectionIdField,
         appearance: appearanceField,
       },
       defaultProps: {
         title: "No juggling. No hassle.",
         titleSize: 0,
+        titleColor: "",
         emphasis: "Just CarDoor.",
+        emphasisColor: "",
         lede: "Two minutes to get your offer. Zero obligation. Zero fees if you walk away.",
+        ledeColor: "",
+        cardBgColor: "",
         primaryLabel: "Get my MarketCheck™ offer",
         primaryHref: "",
+        primaryBgColor: "",
+        primaryTextColor: "",
         secondaryLabel: "Book a call instead",
         secondaryHref: "",
+        secondaryBgColor: "",
+        secondaryTextColor: "",
         sectionId: "",
         appearance: appearanceDefault,
       },
@@ -641,21 +839,23 @@ export const puckConfig: Config<Components, RootProps> = {
     Heading: {
       label: "Heading (text)",
       fields: {
-        text: { type: "text", contentEditable: true },
+        text: { type: "text", label: "Content · Heading text", contentEditable: true },
         level: {
-          type: "select",
+          type: "radio",
+          label: "Content · Semantic level",
           options: [
-            { label: "H1 (semantic)", value: 1 },
-            { label: "H2 (semantic)", value: 2 },
-            { label: "H3 (semantic)", value: 3 },
-            { label: "H4 (semantic)", value: 4 },
+            { label: "H1", value: 1 },
+            { label: "H2", value: 2 },
+            { label: "H3", value: 3 },
+            { label: "H4", value: 4 },
           ],
         },
         size: {
           type: "custom",
-          label: "Font size",
+          label: "Layout · Font size",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Font size"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -666,18 +866,20 @@ export const puckConfig: Config<Components, RootProps> = {
           ),
         },
         weight: {
-          type: "select",
+          type: "radio",
+          label: "Appearance · Weight",
           options: [
-            { label: "Level default", value: "" },
-            { label: "400 · Regular", value: "400" },
-            { label: "500 · Medium", value: "500" },
-            { label: "600 · Semibold", value: "600" },
-            { label: "700 · Bold", value: "700" },
-            { label: "800 · Extrabold", value: "800" },
+            { label: "Auto", value: "" },
+            { label: "400", value: "400" },
+            { label: "500", value: "500" },
+            { label: "600", value: "600" },
+            { label: "700", value: "700" },
+            { label: "800", value: "800" },
           ],
         },
         align: {
           type: "radio",
+          label: "Layout · Align",
           options: [
             { label: "Left", value: "left" },
             { label: "Center", value: "center" },
@@ -702,9 +904,10 @@ export const puckConfig: Config<Components, RootProps> = {
     Paragraph: {
       label: "Paragraph (text)",
       fields: {
-        text: { type: "textarea", contentEditable: true },
+        text: { type: "textarea", label: "Content · Paragraph text", contentEditable: true },
         size: {
           type: "radio",
+          label: "Layout · Size",
           options: [
             { label: "Small", value: "sm" },
             { label: "Medium", value: "md" },
@@ -713,6 +916,7 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         align: {
           type: "radio",
+          label: "Layout · Align",
           options: [
             { label: "Left", value: "left" },
             { label: "Center", value: "center" },
@@ -733,10 +937,11 @@ export const puckConfig: Config<Components, RootProps> = {
     Button: {
       label: "Button",
       fields: {
-        label: { type: "text", contentEditable: true },
+        label: { type: "text", label: "Actions · Button label", contentEditable: true },
         href: linkField,
         variant: {
           type: "select",
+          label: "Appearance · Variant",
           options: [
             { label: "Primary (teal)", value: "primary" },
             { label: "Secondary (pink)", value: "secondary" },
@@ -745,6 +950,7 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         newTab: {
           type: "radio",
+          label: "Actions · Open behavior",
           options: [
             { label: "Same tab", value: false },
             { label: "New tab", value: true },
@@ -752,6 +958,7 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         align: {
           type: "radio",
+          label: "Layout · Align",
           options: [
             { label: "Left", value: "left" },
             { label: "Center", value: "center" },
@@ -776,9 +983,10 @@ export const puckConfig: Config<Components, RootProps> = {
       fields: {
         color: {
           type: "custom",
-          label: "Line color",
+          label: "Appearance · Line color",
           render: ({ value, onChange }) => (
             <ColorField
+              contextLabel="Line color"
               value={value as string | undefined}
               onChange={(v) => onChange(v)}
             />
@@ -786,9 +994,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         thickness: {
           type: "custom",
-          label: "Thickness",
+          label: "Layout · Thickness",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Line thickness"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={1}
@@ -799,9 +1008,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         spacing: {
           type: "custom",
-          label: "Vertical spacing",
+          label: "Layout · Vertical spacing",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Vertical spacing"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -826,9 +1036,10 @@ export const puckConfig: Config<Components, RootProps> = {
       fields: {
         height: {
           type: "custom",
-          label: "Height",
+          label: "Layout · Height",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Height"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={8}
@@ -849,7 +1060,7 @@ export const puckConfig: Config<Components, RootProps> = {
       fields: {
         icon: {
           type: "custom",
-          label: "Icon",
+          label: "Content · Icon",
           render: ({ value, onChange }) => (
             <IconField
               value={value as string | undefined}
@@ -859,9 +1070,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         size: {
           type: "custom",
-          label: "Size",
+          label: "Layout · Size",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Icon size"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={12}
@@ -872,9 +1084,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         color: {
           type: "custom",
-          label: "Color",
+          label: "Appearance · Color",
           render: ({ value, onChange }) => (
             <ColorField
+              contextLabel="Icon color"
               value={value as string | undefined}
               onChange={(v) => onChange(v)}
             />
@@ -882,9 +1095,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         strokeWidth: {
           type: "custom",
-          label: "Stroke weight",
+          label: "Appearance · Stroke weight",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Stroke weight"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={1}
@@ -896,6 +1110,7 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         align: {
           type: "radio",
+          label: "Layout · Align",
           options: [
             { label: "Left", value: "left" },
             { label: "Center", value: "center" },
@@ -928,12 +1143,13 @@ export const puckConfig: Config<Components, RootProps> = {
             />
           ),
         },
-        metric: { type: "text", contentEditable: true },
-        metricSuffix: { type: "text", contentEditable: true },
-        label: { type: "text", contentEditable: true },
-        description: { type: "textarea", contentEditable: true },
+        metric: { type: "text", label: "Content · Metric", contentEditable: true },
+        metricSuffix: { type: "text", label: "Content · Metric suffix", contentEditable: true },
+        label: { type: "text", label: "Content · Label", contentEditable: true },
+        description: { type: "textarea", label: "Content · Description", contentEditable: true },
         align: {
           type: "radio",
+          label: "Layout · Align",
           options: [
             { label: "Left", value: "left" },
             { label: "Center", value: "center" },
@@ -961,10 +1177,10 @@ export const puckConfig: Config<Components, RootProps> = {
       // force a rebuild mid-demo. Editing props stays enabled.
       permissions: { delete: false, duplicate: false },
       fields: {
-        logoText: { type: "text", contentEditable: true },
+        logoText: { type: "text", label: "Logo · Text", contentEditable: true },
         logoImage: {
           type: "custom",
-          label: "Logo image (optional, overrides text)",
+          label: "Logo · Image (optional, overrides text)",
           render: ({ value, onChange }) => (
             <ImageField
               value={value as string | undefined}
@@ -972,19 +1188,26 @@ export const puckConfig: Config<Components, RootProps> = {
             />
           ),
         },
+        logoTextColor: colorField("Logo · Text color"),
         links: {
           type: "array",
+          label: "Navigation · Links",
           arrayFields: {
-            label: { type: "text", contentEditable: true },
+            label: { type: "text", label: "Content · Label", contentEditable: true },
             href: linkField,
           },
           defaultItemProps: { label: "Link", href: "#" },
           getItemSummary: (item) => item.label,
         },
-        ctaLabel: { type: "text", contentEditable: true },
-        ctaHref: linkField,
+        navTextColor: colorField("Navigation · Link color"),
+        navHoverColor: colorField("Navigation · Hover color"),
+        ctaLabel: { type: "text", label: "CTA button · Label", contentEditable: true },
+        ctaHref: { ...linkField, label: "CTA button · Link target" },
+        ctaBgColor: colorField("CTA button · Background color"),
+        ctaTextColor: colorField("CTA button · Label color"),
         sticky: {
           type: "radio",
+          label: "Layout · Sticky behavior",
           options: [
             { label: "Scrolls with page", value: false },
             { label: "Stays on top (sticky)", value: true },
@@ -995,14 +1218,19 @@ export const puckConfig: Config<Components, RootProps> = {
       defaultProps: {
         logoText: "CarDoor",
         logoImage: "",
+        logoTextColor: "",
         links: [
           { label: "Sell my car", href: "#valuation" },
           { label: "How it works", href: "#how" },
           { label: "Why CarDoor", href: "#why" },
           { label: "FAQ", href: "#faq" },
         ],
+        navTextColor: "",
+        navHoverColor: "",
         ctaLabel: "Get my offer",
         ctaHref: "#valuation",
+        ctaBgColor: "",
+        ctaTextColor: "",
         sticky: true,
         appearance: appearanceDefault,
       },
@@ -1015,16 +1243,18 @@ export const puckConfig: Config<Components, RootProps> = {
       // disposable content. Lock delete/duplicate but leave edit.
       permissions: { delete: false, duplicate: false },
       fields: {
-        brandText: { type: "text", contentEditable: true },
-        brandTagline: { type: "textarea", contentEditable: true },
+        brandText: { type: "text", label: "Content · Brand text", contentEditable: true },
+        brandTagline: { type: "textarea", label: "Content · Brand tagline", contentEditable: true },
         columns: {
           type: "array",
+          label: "Content · Footer columns",
           arrayFields: {
-            heading: { type: "text", contentEditable: true },
+            heading: { type: "text", label: "Content · Column heading", contentEditable: true },
             links: {
               type: "array",
+              label: "Content · Column links",
               arrayFields: {
-                label: { type: "text", contentEditable: true },
+                label: { type: "text", label: "Content · Label", contentEditable: true },
                 href: linkField,
               },
               defaultItemProps: { label: "Link", href: "#" },
@@ -1037,7 +1267,7 @@ export const puckConfig: Config<Components, RootProps> = {
           },
           getItemSummary: (col) => col.heading,
         },
-        copyright: { type: "text", contentEditable: true },
+        copyright: { type: "text", label: "Content · Copyright", contentEditable: true },
         appearance: appearanceField,
       },
       defaultProps: {
@@ -1077,9 +1307,10 @@ export const puckConfig: Config<Components, RootProps> = {
     Video: {
       label: "Video (YouTube / Vimeo)",
       fields: {
-        url: { type: "text" },
+        url: { type: "text", label: "Content · Video URL" },
         aspectRatio: {
           type: "select",
+          label: "Layout · Aspect ratio",
           options: [
             { label: "16:9 (widescreen)", value: "16/9" },
             { label: "4:3 (standard)", value: "4/3" },
@@ -1090,9 +1321,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         maxWidth: {
           type: "custom",
-          label: "Max width (0 = full)",
+          label: "Layout · Max width (0 = full)",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Max width"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -1105,6 +1337,7 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         align: {
           type: "radio",
+          label: "Layout · Align",
           options: [
             { label: "Left", value: "left" },
             { label: "Center", value: "center" },
@@ -1128,7 +1361,7 @@ export const puckConfig: Config<Components, RootProps> = {
       fields: {
         src: {
           type: "custom",
-          label: "Image",
+          label: "Content · Image",
           render: ({ value, onChange }) => (
             <ImageField
               value={value as string | undefined}
@@ -1136,12 +1369,13 @@ export const puckConfig: Config<Components, RootProps> = {
             />
           ),
         },
-        alt: { type: "text" },
+        alt: { type: "text", label: "Content · Alt text" },
         maxWidth: {
           type: "custom",
-          label: "Max width (0 = natural)",
+          label: "Layout · Max width (0 = natural)",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Max width"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -1154,6 +1388,7 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         aspectRatio: {
           type: "select",
+          label: "Layout · Aspect ratio",
           options: [
             { label: "Original (no crop)", value: "auto" },
             { label: "21:9 (ultrawide)", value: "21/9" },
@@ -1165,9 +1400,10 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         rounded: {
           type: "custom",
-          label: "Corner radius",
+          label: "Appearance · Corner radius",
           render: ({ value, onChange }) => (
             <SliderField
+              contextLabel="Corner radius"
               value={value as number | undefined}
               onChange={(v) => onChange(v)}
               min={0}
@@ -1178,13 +1414,14 @@ export const puckConfig: Config<Components, RootProps> = {
         },
         align: {
           type: "radio",
+          label: "Layout · Align",
           options: [
             { label: "Left", value: "left" },
             { label: "Center", value: "center" },
             { label: "Right", value: "right" },
           ],
         },
-        caption: { type: "text", contentEditable: true },
+        caption: { type: "text", label: "Content · Caption", contentEditable: true },
         appearance: appearanceField,
       },
       defaultProps: {

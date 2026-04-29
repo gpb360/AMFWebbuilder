@@ -14,6 +14,8 @@ export type SoldGridProps = {
 export function SoldGrid({ kicker, title, titleSize, items, sectionId, appearance }: SoldGridProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
+  const soldItems = Array.isArray(items) ? items : [];
+
   return (
     <section id={sectionId || undefined} className="block sold" style={appearanceStyle(appearance)}>
       <div className="container">
@@ -22,7 +24,7 @@ export function SoldGrid({ kicker, title, titleSize, items, sectionId, appearanc
           <h2 style={h2Style}>{title}</h2>
         </div>
         <div className="sold-grid">
-          {items.map((item, i) => (
+          {soldItems.map((item, i) => (
             <div key={i} className="sold-item">
               <div className="sold-thumb" aria-hidden="true" />
               <div className="sold-who">{item.who}</div>

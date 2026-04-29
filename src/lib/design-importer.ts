@@ -2,7 +2,6 @@ import type { Data } from "@puckeditor/core";
 import { DEFAULT_APPEARANCE } from "@/lib/appearance";
 import { findPageBySlug } from "@/lib/db-helpers";
 import {
-  buildElementContainerFallback,
   translateDesignToBlocks,
   type DesignSource,
   type TranslatedBlock,
@@ -15,14 +14,23 @@ import {
 } from "@/lib/figma";
 import { getPayloadClient } from "@/lib/payload";
 import { summarizeHtmlDesign } from "@/lib/imported-html";
+import {
+  fetchStitchScreenCode,
+  parseStitchReference,
+} from "@/lib/stitch-mcp";
 
 export type ImportDesignBody = {
-  sourceType?: "stitch-html" | "figma-url";
+  sourceType?: "stitch-html" | "stitch-mcp" | "figma-url" | "screenshot-image";
   slug?: string;
   title?: string;
   html?: string;
   css?: string;
+  stitchUrl?: string;
+  stitchProjectId?: string;
+  stitchScreenId?: string;
   figmaUrl?: string;
+  imageDataUrl?: string;
+  imageName?: string;
 };
 
 export type ImportDesignResult = {
@@ -30,7 +38,7 @@ export type ImportDesignResult = {
   slug: string;
   title: string;
   editorUrl: string;
-  sourceType: "stitch-html" | "figma-url";
+  sourceType: "stitch-html" | "stitch-mcp" | "figma-url" | "screenshot-image";
   hasReferenceImage: boolean;
   frameName: string | null;
   aiTranslated: boolean;
@@ -43,6 +51,7 @@ export type ImportDesignResult = {
 
 const SLUG_PATTERN =
   /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+const STITCH_TRANSLATION_TIMEOUT_MS = 240_000;
 
 export async function importDesignPage(
   body: ImportDesignBody
@@ -62,9 +71,19 @@ export async function importDesignPage(
     };
   }
 
-  return sourceType === "stitch-html"
-    ? importStitchHtmlPage({ body, slug, title })
-    : importFigmaUrlPage({ body, slug, title });
+  if (sourceType === "stitch-html") {
+    return importStitchHtmlPage({ body, slug, title });
+  }
+
+  if (sourceType === "stitch-mcp") {
+    return importStitchMcpPage({ body, slug, title });
+  }
+
+  if (sourceType === "screenshot-image") {
+    return importScreenshotImagePage({ body, slug, title });
+  }
+
+  return importFigmaUrlPage({ body, slug, title });
 }
 
 async function validateBaseInput(args: {
@@ -79,10 +98,18 @@ async function validateBaseInput(args: {
     };
   }
 
-  if (args.sourceType !== "stitch-html" && args.sourceType !== "figma-url") {
+  if (
+    args.sourceType !== "stitch-html" &&
+    args.sourceType !== "stitch-mcp" &&
+    args.sourceType !== "figma-url" &&
+    args.sourceType !== "screenshot-image"
+  ) {
     return {
       status: 400,
-      body: { error: "sourceType must be stitch-html or figma-url" },
+      body: {
+        error:
+          "sourceType must be stitch-html, stitch-mcp, figma-url, or screenshot-image",
+      },
     };
   }
 
@@ -96,10 +123,152 @@ async function validateBaseInput(args: {
   return null;
 }
 
+async function importStitchMcpPage(args: {
+  body: ImportDesignBody;
+  slug: string;
+  title: string;
+}) {
+  const parsed = parseStitchReference(args.body.stitchUrl ?? "");
+  const projectId = (
+    args.body.stitchProjectId?.trim() ||
+    parsed.projectId ||
+    ""
+  ).trim();
+  const screenId = (
+    args.body.stitchScreenId?.trim() ||
+    parsed.screenId ||
+    ""
+  ).trim();
+
+  if (!projectId || !screenId) {
+    return {
+      status: 400,
+      body: {
+        error:
+          "Stitch MCP import needs a project ID and screen ID. Paste IDs directly if the URL cannot be parsed.",
+      },
+    };
+  }
+
+  let screen;
+  try {
+    screen = await fetchStitchScreenCode({ projectId, screenId });
+  } catch (error) {
+    return {
+      status: 424,
+      body: {
+        error: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+
+  return importStitchHtmlPage({
+    body: { ...args.body, html: screen.html },
+    slug: args.slug,
+    title: args.title,
+    resultSourceType: "stitch-mcp",
+    rootProps: {
+      designSource: "stitch-mcp",
+      importSource: "Stitch MCP",
+      stitchProjectId: screen.projectId,
+      stitchScreenId: screen.screenId,
+      stitchSource: args.body.stitchUrl?.trim() || null,
+    },
+  });
+}
+
+async function importScreenshotImagePage(args: {
+  body: ImportDesignBody;
+  slug: string;
+  title: string;
+}) {
+  const imageDataUrl = (args.body.imageDataUrl ?? "").trim();
+  const imageName = (args.body.imageName ?? "").trim() || "Uploaded screenshot";
+
+  const imageValidation = validateImageDataUrl(imageDataUrl);
+  if (imageValidation) return imageValidation;
+
+  const translation = await translateDesignToBlocks({
+    source: {
+      sourceType: "screenshot-image",
+      imageDataUrl,
+      imageName,
+    },
+    apiKey: process.env.ANTHROPIC_API_KEY ?? null,
+    preferCli: false,
+  });
+
+  if (!translation.ok) {
+    return {
+      status: 424,
+      body: {
+        error:
+          "Screenshot import requires AI image analysis. Set ANTHROPIC_API_KEY or use Stitch HTML/CSS so we can create editable blocks without flattening the design into one image.",
+      },
+    };
+  }
+
+  const content = [
+    ...translation.content,
+    {
+      type: "Divider",
+      props: {
+        id: "Divider-screenshot-ref",
+        appearance: { ...DEFAULT_APPEARANCE, paddingY: 32 },
+      },
+    },
+    {
+      type: "Paragraph",
+      props: {
+        id: "Paragraph-screenshot-ref-caption",
+        text: `Original screenshot reference, auto-translated above by ${translation.model}. Compare and refine.`,
+        size: "sm",
+        align: "center",
+        appearance: { ...DEFAULT_APPEARANCE, paddingY: 8 },
+      },
+    },
+    screenshotReferenceImage({ imageDataUrl, imageName }),
+  ];
+
+  const page = await createDraftPage({
+    slug: args.slug,
+    title: args.title,
+    content,
+    rootProps: {
+      designSource: "screenshot-image",
+      importSource: "Screenshot image",
+      screenshotSource: imageName,
+    },
+  });
+
+  return {
+    status: 201,
+    body: {
+      id: page.id,
+      slug: page.slug,
+      title: page.title,
+      editorUrl: `/admin/editor/pages/${page.id}`,
+      sourceType: "screenshot-image" as const,
+      hasReferenceImage: true,
+      frameName: imageName,
+      aiTranslated: true,
+      translationModel: translation.model,
+      translationVia: translation.via,
+      translationError: null,
+      blockCount: content.length,
+      usedElementFallback: content.some(
+        (block) => block.type === "ElementContainer"
+      ),
+    },
+  };
+}
+
 async function importStitchHtmlPage(args: {
   body: ImportDesignBody;
   slug: string;
   title: string;
+  resultSourceType?: "stitch-html" | "stitch-mcp";
+  rootProps?: Record<string, unknown>;
 }) {
   const html = (args.body.html ?? "").trim();
   const css = (args.body.css ?? "").trim();
@@ -120,33 +289,29 @@ async function importStitchHtmlPage(args: {
   const translation = await translateDesignToBlocks({
     source,
     apiKey: process.env.ANTHROPIC_API_KEY ?? null,
+    timeoutMs: STITCH_TRANSLATION_TIMEOUT_MS,
   });
 
-  let content: TranslatedBlock[];
-  let translationModel: string | null = null;
-  let translationVia: "cli" | "api" | "local" | null = null;
-  let translationError: string | null = null;
-  let aiTranslated = false;
-  let usedElementFallback = false;
-
-  if (translation.ok) {
-    content = translation.content;
-    translationModel = translation.model;
-    translationVia = translation.via;
-    aiTranslated = true;
-    usedElementFallback = content.some(
-      (block) => block.type === "ElementContainer"
-    );
-  } else {
-    content = buildLocalStitchContent(source);
-    translationVia = "local";
-    translationError = translation.error;
-    usedElementFallback = content.some(
-      (block) => block.type === "ElementContainer"
-    );
+  if (!translation.ok) {
+    return {
+      status: 424,
+      body: {
+        error:
+          `Design translation failed before import, so no page was created. ` +
+          `This prevents screenshot-like/random fallback pages. Try Stitch MCP, ` +
+          `a smaller screen section, or rerun the import. Details: ${translation.error}`,
+      },
+    };
   }
 
-  const rootProps = {
+  const content = preserveStitchImages({
+    content: translation.content,
+    images: source.summary.images,
+  });
+  const usedElementFallback = content.some(
+    (block) => block.type === "ElementContainer"
+  );
+  const rootProps = args.rootProps ?? {
     designSource: "stitch-html",
     importSource: "Stitch HTML/CSS",
   };
@@ -164,117 +329,159 @@ async function importStitchHtmlPage(args: {
       slug: page.slug,
       title: page.title,
       editorUrl: `/admin/editor/pages/${page.id}`,
-      sourceType: "stitch-html" as const,
+      sourceType: args.resultSourceType ?? "stitch-html",
       hasReferenceImage: false,
       frameName: null,
-      aiTranslated,
-      translationModel,
-      translationVia,
-      translationError,
+      aiTranslated: true,
+      translationModel: translation.model,
+      translationVia: translation.via,
+      translationError: null,
       blockCount: content.length,
       usedElementFallback,
     },
   };
 }
 
-function buildLocalStitchContent(
-  source: Extract<DesignSource, { sourceType: "stitch-html" }>
-): TranslatedBlock[] {
-  const content: TranslatedBlock[] = [];
-  const summary = source.summary;
-  const title = summary.headings[0] ?? "";
-  const firstParagraph = summary.paragraphs[0] ?? "";
-  const firstParagraphIsEyebrow = looksLikeEyebrow(firstParagraph);
-  const eyebrow = firstParagraphIsEyebrow ? firstParagraph : "Imported design";
-  const lede = firstParagraphIsEyebrow
-    ? summary.paragraphs[1] ?? ""
-    : firstParagraph;
-  const consumedParagraphs = title ? (firstParagraphIsEyebrow ? 2 : 1) : 0;
-  const ctaLabel = summary.buttons[0] ?? summary.links[0]?.text ?? "";
-  const ctaHref =
-    summary.links.find((link) => link.text === ctaLabel)?.href ??
-    summary.links[0]?.href ??
-    "";
-  const firstImage = summary.images[0];
+function preserveStitchImages(args: {
+  content: TranslatedBlock[];
+  images: Array<{ src: string; alt: string }>;
+}): TranslatedBlock[] {
+  const sourceImages = uniqueImportImages(args.images);
+  if (!sourceImages.length) return args.content;
 
-  if (title) {
-    content.push({
-      type: "Hero",
-      props: {
-        id: "Hero-stitch-local",
-        eyebrow,
-        title,
-        titleSize: 0,
-        lede,
-        ctaLabel,
-        ctaHref,
-        sectionId: "",
-        appearance: {
-          ...DEFAULT_APPEARANCE,
-          bg: "#ffffff",
-          fg: "#172120",
-          paddingY: 72,
-        },
-      },
-    });
-  }
+  const usedSources = collectImageSources(args.content);
+  const missingImages = sourceImages.filter(
+    (image) => !usedSources.has(normalizeImageSrc(image.src))
+  );
+  if (!missingImages.length) return args.content;
 
-  for (const paragraph of summary.paragraphs.slice(consumedParagraphs, 4)) {
-    content.push({
-      type: "Paragraph",
-      props: {
-        id: `Paragraph-stitch-local-${content.length}`,
-        text: paragraph,
-        size: "md",
-        align: "left",
-        appearance: { ...DEFAULT_APPEARANCE, paddingY: 8 },
-      },
-    });
-  }
+  const imageBlocks = missingImages.slice(0, 12).map((image, index) => ({
+    type: "Image",
+    props: {
+      id: `Image-stitch-asset-${index + 1}`,
+      src: image.src,
+      alt: image.alt || `Imported design image ${index + 1}`,
+      maxWidth: 0,
+      aspectRatio: "4/3",
+      rounded: 20,
+      align: "center",
+      caption: "",
+      appearance: { ...DEFAULT_APPEARANCE, paddingY: 0 },
+    },
+  }));
 
-  if (firstImage) {
-    content.push({
-      type: "Image",
-      props: {
-        id: "Image-stitch-local-0",
-        src: firstImage.src,
-        alt: firstImage.alt,
-        maxWidth: 0,
-        aspectRatio: "auto",
-        rounded: 16,
-        align: "center",
-        caption: "",
-        appearance: { ...DEFAULT_APPEARANCE, paddingY: 24 },
-      },
-    });
-  }
+  const imageSection: TranslatedBlock =
+    imageBlocks.length === 1
+      ? imageBlocks[0]
+      : {
+          type: "Grid",
+          props: {
+            id: "Grid-stitch-image-assets",
+            items: imageBlocks,
+            minColumnWidth: 220,
+            gap: 18,
+            appearance: {
+              ...DEFAULT_APPEARANCE,
+              bg: "#f4f7f6",
+              fg: "#172120",
+              paddingY: 32,
+            },
+          },
+        };
 
-  if (!content.length || isLikelyComplexStitchSource(source)) {
-    content.push(buildElementContainerFallback(source));
-  }
-
-  return content;
+  const insertAfter = findImageInsertionIndex(args.content);
+  return [
+    ...args.content.slice(0, insertAfter + 1),
+    imageSection,
+    ...args.content.slice(insertAfter + 1),
+  ];
 }
 
-function isLikelyComplexStitchSource(
-  source: Extract<DesignSource, { sourceType: "stitch-html" }>
-) {
-  const tagCount = (source.html.match(/<[a-z][\w:-]*(\s|>|\/)/gi) ?? []).length;
+function uniqueImportImages(images: Array<{ src: string; alt: string }>) {
+  const seen = new Set<string>();
+  const unique: Array<{ src: string; alt: string }> = [];
+
+  for (const image of images) {
+    const src = typeof image.src === "string" ? image.src.trim() : "";
+    if (!isImportImageSrc(src)) continue;
+
+    const key = normalizeImageSrc(src);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push({ src, alt: image.alt?.trim() ?? "" });
+  }
+
+  return unique;
+}
+
+function collectImageSources(blocks: TranslatedBlock[]) {
+  const sources = new Set<string>();
+
+  function visit(value: unknown) {
+    if (!value) return;
+
+    if (typeof value === "string") {
+      for (const src of extractImageSrcsFromHtml(value)) {
+        sources.add(normalizeImageSrc(src));
+      }
+      return;
+    }
+
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+
+    if (typeof value !== "object") return;
+    const obj = value as Record<string, unknown>;
+
+    for (const key of ["src", "imageSrc", "url"]) {
+      const src = obj[key];
+      if (typeof src === "string" && isImportImageSrc(src)) {
+        sources.add(normalizeImageSrc(src));
+      }
+    }
+
+    for (const child of Object.values(obj)) visit(child);
+  }
+
+  visit(blocks);
+  return sources;
+}
+
+function extractImageSrcsFromHtml(html: string) {
+  const sources: string[] = [];
+  const re = /<img\b[^>]*\bsrc\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(html))) {
+    const src = match[2] ?? match[3] ?? match[4] ?? "";
+    if (isImportImageSrc(src)) sources.push(src);
+  }
+  return sources;
+}
+
+function isImportImageSrc(src: string) {
+  const lower = src.trim().toLowerCase();
   return (
-    tagCount > 24 ||
-    source.summary.classNames.length > 12 ||
-    source.summary.images.length > 1 ||
-    source.summary.links.length > 4
+    lower.startsWith("https://") ||
+    lower.startsWith("http://") ||
+    lower.startsWith("/") ||
+    lower.startsWith("data:image/")
   );
 }
 
-function looksLikeEyebrow(value: string) {
-  const text = value.trim();
-  if (!text || text.length > 48) return false;
-  const letters = text.match(/[a-z]/gi) ?? [];
-  if (letters.length < 3) return false;
-  const uppercase = letters.filter((letter) => letter === letter.toUpperCase());
-  return uppercase.length / letters.length > 0.72;
+function normalizeImageSrc(src: string) {
+  return src.trim();
+}
+
+function findImageInsertionIndex(content: TranslatedBlock[]) {
+  const heroIndex = content.findIndex((block) => block.type === "Hero");
+  if (heroIndex === -1) return Math.max(0, content.length - 1);
+
+  const trustIndex = content.findIndex(
+    (block, index) => index > heroIndex && block.type === "ElementContainer"
+  );
+  return trustIndex === -1 ? heroIndex : trustIndex;
 }
 
 async function importFigmaUrlPage(args: {
@@ -342,6 +549,28 @@ async function importFigmaUrlPage(args: {
       }
     } else {
       translationError = "Could not fetch Figma node tree";
+    }
+  }
+
+  if (!translatedContent && screenshotUrl && anthropicKey) {
+    const result = await translateDesignToBlocks({
+      source: {
+        sourceType: "screenshot-image",
+        imageUrl: screenshotUrl,
+        imageName: frameName ?? "Figma frame screenshot",
+      },
+      apiKey: anthropicKey,
+      preferCli: false,
+    });
+    if (result.ok) {
+      translatedContent = result.content;
+      translationModel = result.model;
+      translationVia = result.via;
+      translationError = null;
+    } else {
+      translationError = translationError
+        ? `${translationError}; screenshot analysis failed: ${result.error}`
+        : result.error;
     }
   }
 
@@ -485,6 +714,57 @@ function figmaReferenceImage(params: {
       appearance: { ...DEFAULT_APPEARANCE, paddingY: 16 },
     },
   };
+}
+
+function screenshotReferenceImage(params: {
+  imageDataUrl: string;
+  imageName: string;
+}): TranslatedBlock {
+  return {
+    type: "Image",
+    props: {
+      id: "Image-screenshot-reference",
+      src: params.imageDataUrl,
+      alt: `Screenshot reference - ${params.imageName}`,
+      maxWidth: 0,
+      aspectRatio: "auto",
+      rounded: 16,
+      align: "center",
+      caption: `Source: ${params.imageName}`,
+      appearance: { ...DEFAULT_APPEARANCE, paddingY: 16 },
+    },
+  };
+}
+
+function validateImageDataUrl(
+  imageDataUrl: string
+): { status: number; body: { error: string } } | null {
+  if (!imageDataUrl) {
+    return {
+      status: 400,
+      body: { error: "imageDataUrl is required for screenshot imports" },
+    };
+  }
+
+  const match = imageDataUrl.match(
+    /^data:(image\/(?:png|jpeg|webp|gif));base64,([a-z0-9+/=]+)$/i
+  );
+  if (!match) {
+    return {
+      status: 400,
+      body: { error: "Upload a PNG, JPG, WebP, or GIF screenshot." },
+    };
+  }
+
+  const bytes = Math.ceil((match[2].length * 3) / 4);
+  if (bytes > 5 * 1024 * 1024) {
+    return {
+      status: 413,
+      body: { error: "Screenshot must be 5 MB or smaller." },
+    };
+  }
+
+  return null;
 }
 
 async function createDraftPage(args: {

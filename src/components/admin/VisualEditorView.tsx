@@ -8,6 +8,7 @@ import type {
 import type { ReactNode } from "react";
 import { mapPayloadFieldsToRootProps } from "@delmaredigital/payload-puck/api";
 import { VisualEditorClient } from "@/components/admin/VisualEditorClient";
+import { getDefaultPropsForComponent } from "@/lib/editor-default-props";
 
 type CustomPuckConfig = {
   puck?: {
@@ -15,10 +16,83 @@ type CustomPuckConfig = {
   };
 };
 
+type JsonObject = Record<string, unknown>;
+type PuckItem = JsonObject & {
+  props: JsonObject;
+  type: string;
+};
+
 function neutralizeEditorStylesheets(stylesheets: string[] | undefined) {
   return stylesheets?.map((stylesheet) =>
     stylesheet === "/api/puck/styles" ? "/api/editor/styles" : stylesheet
   );
+}
+
+function isObject(value: unknown): value is JsonObject {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isPuckItem(value: unknown): value is PuckItem {
+  return isObject(value) && typeof value.type === "string";
+}
+
+function mergeDefaults(defaults: unknown, value: unknown): unknown {
+  if (Array.isArray(defaults) || Array.isArray(value)) {
+    return value === undefined ? defaults : value;
+  }
+
+  if (isObject(defaults) && isObject(value)) {
+    return Object.entries(defaults).reduce<JsonObject>(
+      (merged, [key, defaultValue]) => {
+        const nextValue = value[key];
+        merged[key] =
+          nextValue === undefined
+            ? defaultValue
+            : mergeDefaults(defaultValue, nextValue);
+        return merged;
+      },
+      { ...value }
+    );
+  }
+
+  return value === undefined ? defaults : value;
+}
+
+function hydrateValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => (isPuckItem(item) ? hydratePuckItem(item) : item));
+  }
+
+  if (isObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nested]) => [key, hydrateValue(nested)])
+    );
+  }
+
+  return value;
+}
+
+function hydratePuckItem(item: PuckItem): PuckItem {
+  const defaultProps = getDefaultPropsForComponent(item.type);
+  const props = mergeDefaults(defaultProps, item.props ?? {}) as JsonObject;
+
+  return {
+    ...item,
+    props: Object.fromEntries(
+      Object.entries(props).map(([key, value]) => [key, hydrateValue(value)])
+    ),
+  };
+}
+
+function hydrateDataDefaults(data: Data): Data {
+  return {
+    ...data,
+    content: Array.isArray(data.content)
+      ? data.content.map((item) =>
+          isPuckItem(item) ? hydratePuckItem(item) : item
+        )
+      : data.content,
+  };
 }
 
 function EmptyState({
@@ -167,15 +241,16 @@ export async function VisualEditorView({
       content: [],
       root: { props: {} },
     };
+  const hydratedBaseData = hydrateDataDefaults(baseData);
   const syncedRootProps = mapPayloadFieldsToRootProps(
     page as unknown as Record<string, unknown>
   );
   const initialData: Data = {
-    ...baseData,
+    ...hydratedBaseData,
     root: {
-      ...baseData.root,
+      ...hydratedBaseData.root,
       props: {
-        ...baseData.root?.props,
+        ...hydratedBaseData.root?.props,
         ...syncedRootProps,
       },
     },

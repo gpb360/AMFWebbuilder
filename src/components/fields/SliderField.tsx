@@ -1,6 +1,8 @@
 "use client";
 
 export function SliderField({
+  contextLabel,
+  scope,
   value,
   onChange,
   min,
@@ -8,7 +10,11 @@ export function SliderField({
   step = 1,
   unit = "px",
   zeroLabel,
+  fallbackValue,
+  description,
 }: {
+  contextLabel?: string;
+  scope?: string;
   value?: number;
   onChange: (v: number) => void;
   min: number;
@@ -16,30 +22,39 @@ export function SliderField({
   step?: number;
   unit?: string;
   zeroLabel?: string;
+  fallbackValue?: number;
+  description?: string;
 }) {
-  const v = typeof value === "number" ? value : 0;
+  const v = typeof value === "number" ? value : fallbackValue ?? min;
+  const displayValue = v === 0 && zeroLabel ? zeroLabel : `${v}${unit}`;
   return (
-    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={v}
-        onChange={(e) => onChange(Number(e.target.value))}
-        style={{ flex: 1 }}
-      />
-      <span
-        style={{
-          fontFamily: "ui-monospace, monospace",
-          fontSize: 12,
-          minWidth: 60,
-          textAlign: "right",
-          color: "#495057",
-        }}
-      >
-        {v === 0 && zeroLabel ? zeroLabel : `${v}${unit}`}
-      </span>
+    <div
+      className="cardoor-slider-field"
+      data-cardoor-field-scope={scope || undefined}
+    >
+      {contextLabel ? (
+        <div className="cardoor-slider-field-head">
+          <span className="cardoor-slider-field-label">{contextLabel}</span>
+          <span className="cardoor-slider-field-value">{displayValue}</span>
+        </div>
+      ) : null}
+      <div className="cardoor-slider-field-control">
+        <input
+          aria-label={contextLabel || "Slider value"}
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={v}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
+        {!contextLabel ? (
+          <span className="cardoor-slider-field-value">{displayValue}</span>
+        ) : null}
+      </div>
+      {description ? (
+        <p className="cardoor-slider-field-help">{description}</p>
+      ) : null}
     </div>
   );
 }

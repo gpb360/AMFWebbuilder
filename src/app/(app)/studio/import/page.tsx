@@ -2,7 +2,7 @@ import { ImportDesignForm } from "./import-form";
 
 export default function ImportDesignPage() {
   return (
-    <main style={{ maxWidth: 560, margin: "80px auto", padding: "0 24px" }}>
+    <main style={{ maxWidth: 720, margin: "80px auto", padding: "0 24px" }}>
       <div
         style={{
           display: "inline-flex",
@@ -23,10 +23,12 @@ export default function ImportDesignPage() {
       </div>
       <h1 style={{ fontSize: 28, marginBottom: 8 }}>Import Design</h1>
       <p style={{ color: "var(--on-surface-variant)", marginBottom: 28 }}>
-        Start with Stitch HTML/CSS paste or bring in a Figma frame URL. We
-        translate the design source into editable CarDoor blocks where the
-        structure is obvious, then wrap complex regions in safe draggable
-        element containers instead of flattening them into screenshots.
+        Start with a Stitch HTML/CSS file, fetch a Stitch screen through MCP,
+        bring in a Figma frame URL, or use a screenshot only when there is no
+        structured source. We translate the design into editable CarDoor blocks
+        where the structure is obvious, then wrap complex regions in safe
+        draggable element containers instead of flattening the page into a
+        screenshot.
       </p>
       <ImportDesignForm />
     </main>

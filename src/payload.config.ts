@@ -15,6 +15,7 @@ import { Users } from "@/collections/Users";
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
 const visualEditorView = "@/components/admin/VisualEditorView#VisualEditorView";
+const importDesignView = "@/components/admin/ImportDesignView#ImportDesignView";
 
 const PageTemplates: CollectionConfig = {
   ...TemplatesCollection,
@@ -31,6 +32,7 @@ export default buildConfig({
   admin: {
     user: Users.slug,
     components: {
+      afterNavLinks: ["@/components/admin/ImportDesignNavLink"],
       providers: ["@/components/admin/VisualEditorProvider"],
     },
   },
@@ -60,6 +62,10 @@ export default buildConfig({
             visualEditor: {
               Component: visualEditorView,
               path: "/editor/:segments*",
+            },
+            importDesign: {
+              Component: importDesignView,
+              path: "/import-design",
             },
           },
         },

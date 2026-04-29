@@ -27,6 +27,12 @@ export type DesignSource =
       html: string;
       css?: string;
       summary: SimplifiedHtmlDesign;
+    }
+  | {
+      sourceType: "screenshot-image";
+      imageDataUrl?: string;
+      imageUrl?: string;
+      imageName?: string;
     };
 
 export type TranslatedBlock = {
@@ -72,6 +78,8 @@ const ALLOWED_TYPES = new Set([
   "ElementContainer",
 ]);
 
+const MAX_ELEMENT_CONTAINER_HTML_CHARS = 7_000;
+
 const BLOCK_SCHEMA_DOC = `AVAILABLE BLOCKS (use only these; any "type" not in this list will be dropped):
 
 Composite marketing blocks (prefer these when a design section clearly matches):
@@ -108,8 +116,10 @@ RULES:
 3. Prefer semantic CarDoor blocks over ElementContainer when the design intent is clear.
 4. Use ElementContainer only for complex or high-fidelity regions that cannot be represented well as native blocks yet.
 5. Do not output one full-page Image as the imported design. That repeats the screenshot failure.
-6. Skip purely decorative nodes, empty wrappers, blurs, scripts, and tracking code.
-7. Return ONLY valid JSON. No markdown, no prose, no code fences.`;
+6. ElementContainer.html must be a focused fragment for one unmatched region, not the full page/source. Split multiple unmatched regions into separate ElementContainer blocks.
+7. Keep each ElementContainer.html under ${MAX_ELEMENT_CONTAINER_HTML_CHARS} characters. If a region is larger, map the obvious text/buttons/images to native blocks and use notes for the remaining visual fidelity gap.
+8. Skip purely decorative nodes, empty wrappers, blurs, scripts, and tracking code.
+9. Return ONLY valid JSON. No markdown, no prose, no code fences.`;
 
 const SYSTEM_PROMPT = `You are translating external design source into editable CarDoor page-builder blocks.
 
@@ -123,7 +133,12 @@ type AnthropicMessage = {
   role: "user";
   content: Array<
     | { type: "text"; text: string }
-    | { type: "image"; source: { type: "url"; url: string } }
+    | {
+        type: "image";
+        source:
+          | { type: "url"; url: string }
+          | { type: "base64"; media_type: string; data: string };
+      }
   >;
 };
 
@@ -143,9 +158,17 @@ function sanitizeBlock(
   const type = typeof obj.type === "string" ? obj.type : null;
   if (!type || !ALLOWED_TYPES.has(type)) return null;
 
-  const props = (obj.props && typeof obj.props === "object"
-    ? (obj.props as Record<string, unknown>)
-    : {}) as Record<string, unknown>;
+  const topLevelProps = Object.fromEntries(
+    Object.entries(obj).filter(([key]) => key !== "type" && key !== "props")
+  );
+  const explicitProps =
+    obj.props && typeof obj.props === "object"
+      ? (obj.props as Record<string, unknown>)
+      : {};
+  const props = {
+    ...topLevelProps,
+    ...explicitProps,
+  } as Record<string, unknown>;
 
   const id =
     typeof props.id === "string" && props.id.length > 0
@@ -180,23 +203,27 @@ function sanitizeBlock(
   }
 
   if (type === "ElementContainer") {
-    const fallback = source.sourceType === "stitch-html" ? source : null;
+    const html = sanitizeImportedHtml(
+      typeof props.html === "string" && props.html.trim() ? props.html : ""
+    );
+    const css = sanitizeImportedCss(
+      typeof props.css === "string" ? props.css : ""
+    );
+
+    if (isInvalidElementContainerHtml(html, source)) {
+      return null;
+    }
+
     props.label =
       typeof props.label === "string" && props.label.trim()
         ? props.label
         : "Imported Stitch element";
-    props.html = sanitizeImportedHtml(
-      typeof props.html === "string" && props.html.trim()
-        ? props.html
-        : fallback?.html ?? ""
-    );
-    props.css = sanitizeImportedCss(
-      typeof props.css === "string" ? props.css : fallback?.css ?? ""
-    );
+    props.html = html;
+    props.css = css;
     props.notes =
       typeof props.notes === "string"
         ? props.notes
-        : "Fallback wrapper for imported design that needs manual refinement.";
+        : "Imported design fragment kept as one draggable element for review.";
     props.maxWidth = normalizeNumber(props.maxWidth, 0);
     props.height = normalizeNumber(props.height, 560);
     props.paddingY = normalizeNumber(props.paddingY, 32);
@@ -205,6 +232,19 @@ function sanitizeBlock(
   }
 
   return { type, props: { ...props, id } };
+}
+
+function isInvalidElementContainerHtml(html: string, source: DesignSource) {
+  if (!html.trim()) return true;
+  if (html.length > MAX_ELEMENT_CONTAINER_HTML_CHARS) return true;
+
+  if (source.sourceType !== "stitch-html") return false;
+
+  const sourceHtml = sanitizeImportedHtml(source.html);
+  return (
+    sourceHtml.length > MAX_ELEMENT_CONTAINER_HTML_CHARS &&
+    html.length >= Math.floor(sourceHtml.length * 0.65)
+  );
 }
 
 function validateTranslation(
@@ -230,7 +270,7 @@ export function buildElementContainerFallback(
       html: sanitizeImportedHtml(source.html),
       css: sanitizeImportedCss(source.css ?? ""),
       notes:
-        "Local fallback: translation was unavailable or could not map this design into native blocks.",
+        "Imported design fragment kept as one draggable element for review.",
       maxWidth: 0,
       height: 640,
       paddingY: 32,
@@ -242,17 +282,20 @@ export function buildElementContainerFallback(
 
 async function callAnthropicApi(
   prompt: string,
-  imageUrl: string | null,
+  imageSource:
+    | { type: "url"; url: string }
+    | { type: "base64"; media_type: string; data: string }
+    | null,
   apiKey: string,
   model: string
 ): Promise<{ text: string; model: string }> {
   const userContent: AnthropicMessage["content"] = [
     { type: "text", text: prompt },
   ];
-  if (imageUrl) {
+  if (imageSource) {
     userContent.unshift({
       type: "image",
-      source: { type: "url", url: imageUrl },
+      source: imageSource,
     });
   }
 
@@ -295,22 +338,25 @@ export async function translateDesignToBlocks(params: {
   apiKey?: string | null;
   preferCli?: boolean;
   model?: string;
+  timeoutMs?: number;
 }): Promise<TranslationResult> {
   const model = params.model ?? "claude-sonnet-4-6";
   const preferCli = params.preferCli ?? true;
   const prompt = buildPrompt(params.source);
-  const imageUrl =
-    params.source.sourceType === "figma-url" ? params.source.screenshotUrl : null;
+  const imageSource = getAnthropicImageSource(params.source);
 
   let text: string | null = null;
   let usedVia: "cli" | "api" | null = null;
   let usedModel = model;
   const errors: string[] = [];
 
-  if (preferCli) {
+  if (preferCli && params.source.sourceType !== "screenshot-image") {
     try {
       const full = `${SYSTEM_PROMPT}\n\n---\n\n${prompt}`;
-      const result = await callClaudeCli(full, { model });
+      const result = await callClaudeCli(full, {
+        model,
+        timeoutMs: params.timeoutMs,
+      });
       text = result.text;
       usedModel = result.model;
       usedVia = "cli";
@@ -323,7 +369,7 @@ export async function translateDesignToBlocks(params: {
 
   if (!text && params.apiKey) {
     try {
-      const result = await callAnthropicApi(prompt, imageUrl, params.apiKey, model);
+      const result = await callAnthropicApi(prompt, imageSource, params.apiKey, model);
       text = result.text;
       usedModel = result.model;
       usedVia = "api";
@@ -361,6 +407,17 @@ export async function translateDesignToBlocks(params: {
     };
   }
 
+  const elementContainerIssue = validateElementContainerQuality(
+    content,
+    params.source
+  );
+  if (elementContainerIssue) {
+    return {
+      ok: false,
+      error: elementContainerIssue,
+    };
+  }
+
   return {
     ok: true,
     content,
@@ -368,6 +425,71 @@ export async function translateDesignToBlocks(params: {
     blockCount: content.length,
     via: usedVia,
   };
+}
+
+function validateElementContainerQuality(
+  content: TranslatedBlock[],
+  source: DesignSource
+) {
+  const sourceHtml =
+    source.sourceType === "stitch-html" ? sanitizeImportedHtml(source.html) : "";
+  const fullSourceThreshold = Math.floor(sourceHtml.length * 0.65);
+
+  for (const block of flattenBlocks(content)) {
+    if (block.type !== "ElementContainer") continue;
+
+    const html =
+      typeof block.props.html === "string" ? block.props.html.trim() : "";
+    const label =
+      typeof block.props.label === "string" && block.props.label.trim()
+        ? block.props.label.trim()
+        : block.props.id;
+
+    if (!html) {
+      return `ElementContainer "${label}" did not include a focused HTML fragment.`;
+    }
+
+    if (html.length > MAX_ELEMENT_CONTAINER_HTML_CHARS) {
+      return `ElementContainer "${label}" is ${html.length} characters. Split large unmatched regions instead of wrapping a whole screen.`;
+    }
+
+    if (
+      sourceHtml &&
+      sourceHtml.length > MAX_ELEMENT_CONTAINER_HTML_CHARS &&
+      html.length >= fullSourceThreshold
+    ) {
+      return `ElementContainer "${label}" appears to contain most of the Stitch source. Use native blocks plus smaller focused fragments instead.`;
+    }
+  }
+
+  return null;
+}
+
+function flattenBlocks(content: TranslatedBlock[]): TranslatedBlock[] {
+  const flat: TranslatedBlock[] = [];
+
+  for (const block of content) {
+    flat.push(block);
+    const props = block.props ?? {};
+
+    if (block.type === "Section" && Array.isArray(props.content)) {
+      flat.push(...flattenBlocks(props.content as TranslatedBlock[]));
+    }
+
+    if (block.type === "Columns") {
+      for (const key of ["col1", "col2", "col3", "col4"]) {
+        if (Array.isArray(props[key])) {
+          flat.push(...flattenBlocks(props[key] as TranslatedBlock[]));
+        }
+      }
+    }
+
+    if (block.type === "Grid" && Array.isArray(props.items)) {
+      flat.push(...flattenBlocks(props.items as TranslatedBlock[]));
+    }
+  }
+
+  return flat;
 }
 
 function buildPrompt(source: DesignSource) {
@@ -383,6 +505,12 @@ function buildPrompt(source: DesignSource) {
     )}${screenshotHint}\n\nReturn the JSON object now. Output ONLY JSON.`;
   }
 
+  if (source.sourceType === "screenshot-image") {
+    return `${BLOCK_SCHEMA_DOC}\n\nSOURCE TYPE: Uploaded page screenshot\n\nIMAGE NAME: ${
+      source.imageName ?? "uploaded screenshot"
+    }\n\nAnalyze the screenshot visually. Break the design into editable CarDoor blocks that preserve page structure, hierarchy, and copy as closely as possible. Use native blocks when the intent is clear. If a region is visually important but cannot be mapped confidently, use ElementContainer with concise notes instead of inventing missing content. Do not output one full-page Image as the imported design.\n\nReturn the JSON object now. Output ONLY JSON.`;
+  }
+
   return `${BLOCK_SCHEMA_DOC}\n\nSOURCE TYPE: Stitch HTML/CSS export\n\nHTML SUMMARY:\n${JSON.stringify(
     source.summary,
     null,
@@ -392,8 +520,31 @@ function buildPrompt(source: DesignSource) {
     18_000
   )}\n\nCSS SOURCE (sanitized excerpt):\n${sanitizeImportedCss(source.css ?? "").slice(
     0,
-    18_000
+      18_000
   )}\n\nReturn the JSON object now. Output ONLY JSON.`;
+}
+
+function getAnthropicImageSource(source: DesignSource) {
+  if (source.sourceType === "figma-url" && source.screenshotUrl) {
+    return { type: "url" as const, url: source.screenshotUrl };
+  }
+
+  if (source.sourceType !== "screenshot-image") return null;
+
+  if (source.imageUrl) {
+    return { type: "url" as const, url: source.imageUrl };
+  }
+
+  const match = source.imageDataUrl?.match(
+    /^data:(image\/(?:png|jpeg|webp|gif));base64,([a-z0-9+/=]+)$/i
+  );
+  if (!match) return null;
+
+  return {
+    type: "base64" as const,
+    media_type: match[1].toLowerCase(),
+    data: match[2],
+  };
 }
 
 function normalizeNumber(value: unknown, fallback: number) {

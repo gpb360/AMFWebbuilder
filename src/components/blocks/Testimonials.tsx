@@ -25,6 +25,8 @@ export function Testimonials({
 }: TestimonialsProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
+  const quotes = Array.isArray(items) ? items : [];
+
   return (
     <section id={sectionId || undefined} className="block tst" style={appearanceStyle(appearance)}>
       <div className="container">
@@ -40,7 +42,7 @@ export function Testimonials({
           </div>
         </div>
         <div className="tst-grid">
-          {items.map((q, i) => (
+          {quotes.map((q, i) => (
             <article key={i} className="tst-card">
               <p className="tst-quote">&ldquo;{q.quote}&rdquo;</p>
               <div className="tst-meta">

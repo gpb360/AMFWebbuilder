@@ -13,5 +13,6 @@ prisma/dev.db-journal
 public/uploads/*
 !public/uploads/.gitkeep
 .gstack/
+.cache/
 tsconfig.tsbuildinfo
 next-env.d.ts

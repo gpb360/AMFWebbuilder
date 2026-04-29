@@ -27,40 +27,47 @@ export function ElementContainer({
   background,
   radius,
 }: ElementContainerProps) {
-  const safeHtml = sanitizeImportedHtml(html);
-  const safeCss = sanitizeImportedCss(css ?? "");
+  const safeLabel =
+    typeof label === "string" && label.trim() ? label : "Imported design element";
+  const safeHtml = sanitizeImportedHtml(typeof html === "string" ? html : "");
+  const safeCss = sanitizeImportedCss(typeof css === "string" ? css : "");
+  const safeBackground = typeof background === "string" ? background : "";
+  const safeMaxWidth = Number.isFinite(maxWidth) ? maxWidth : 0;
+  const safeHeight = Number.isFinite(height) && height > 0 ? height : 520;
+  const safePaddingY = Number.isFinite(paddingY) ? paddingY : 32;
+  const safeRadius = Number.isFinite(radius) ? radius : 0;
   const srcDoc = buildElementContainerSrcDoc({
     html: safeHtml,
     css: safeCss,
-    label,
+    label: safeLabel,
   });
 
   return (
     <section
       className="block element-container-block"
       style={{
-        background: background || "transparent",
-        paddingBottom: `${paddingY ?? 32}px`,
-        paddingTop: `${paddingY ?? 32}px`,
+        background: safeBackground || "transparent",
+        paddingBottom: `${safePaddingY}px`,
+        paddingTop: `${safePaddingY}px`,
       }}
     >
       <div
         className="container"
         style={{
-          maxWidth: maxWidth > 0 ? `${maxWidth}px` : undefined,
+          maxWidth: safeMaxWidth > 0 ? `${safeMaxWidth}px` : undefined,
         }}
       >
         {safeHtml ? (
           <iframe
-            title={label || "Imported design element"}
+            title={safeLabel}
             sandbox=""
             srcDoc={srcDoc}
             style={{
               background: "transparent",
               border: 0,
-              borderRadius: `${radius ?? 0}px`,
+              borderRadius: `${safeRadius}px`,
               display: "block",
-              height: `${height || 520}px`,
+              height: `${safeHeight}px`,
               overflow: "hidden",
               width: "100%",
             }}

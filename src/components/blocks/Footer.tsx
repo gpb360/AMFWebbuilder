@@ -20,6 +20,8 @@ export function Footer({
   copyright,
   appearance,
 }: FooterProps) {
+  const footerColumns = Array.isArray(columns) ? columns : [];
+
   return (
     <footer className="block site-footer" style={appearanceStyle(appearance)}>
       <div className="container">
@@ -30,11 +32,11 @@ export function Footer({
               <p className="site-footer-tagline">{brandTagline}</p>
             )}
           </div>
-          {columns.map((col, i) => (
+          {footerColumns.map((col, i) => (
             <div key={i} className="site-footer-col">
               <div className="site-footer-col-heading">{col.heading}</div>
               <ul>
-                {col.links.map((link, j) => (
+                {(Array.isArray(col.links) ? col.links : []).map((link, j) => (
                   <li key={j}>
                     <a href={link.href || "#"}>{link.label}</a>
                   </li>

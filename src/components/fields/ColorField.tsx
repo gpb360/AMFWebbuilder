@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import {
   ColorPickerField,
   type ColorValue,
@@ -19,66 +19,224 @@ const BRAND_SWATCHES: { name: string; value: string }[] = [
 ];
 
 export function ColorField({
+  contextLabel = "Color",
+  scope,
   value,
   onChange,
 }: {
+  contextLabel?: string;
+  scope?: string;
   value?: string;
   onChange: (v: string) => void;
 }) {
+  const panelId = useId();
   const rawId = useId();
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
   const raw = value ?? "";
-  const pickerValue = parseCssColor(raw);
-  const pickerKey = pickerValue
-    ? `${pickerValue.hex}:${pickerValue.opacity ?? 100}`
+  const defaultPreview = getDefaultColorPreview(contextLabel);
+  const parsedValue = parseCssColor(raw);
+  const defaultPickerValue = parseCssColor(defaultPreview.value);
+  const pickerValue = parsedValue ?? (raw ? null : defaultPickerValue);
+  const pickerKey = parsedValue
+    ? `${parsedValue.hex}:${parsedValue.opacity ?? 100}`
     : raw
       ? "custom"
-      : "empty";
+      : `default:${defaultPreview.value}`;
+  const isCustomCssValue = Boolean(raw && !parsedValue);
+  const previewColor = parsedValue?.hex ?? (raw || defaultPreview.value);
+  const valueLabel = raw || `Default ${defaultPreview.label}`;
+  const valueTitle = raw
+    ? `${contextLabel}: ${raw}`
+    : `Default ${contextLabel}: ${defaultPreview.label}`;
 
   function onPickerChange(next: ColorValue | null) {
     onChange(colorValueToCss(next));
   }
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function onDocumentPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Node && fieldRef.current?.contains(target)) {
+        return;
+      }
+
+      setIsOpen(false);
+    }
+
+    function onDocumentKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", onDocumentPointerDown, true);
+    document.addEventListener("keydown", onDocumentKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+      document.removeEventListener("keydown", onDocumentKeyDown);
+    };
+  }, [isOpen]);
+
   return (
     <div
+      ref={fieldRef}
       className="cardoor-color-field"
-      data-empty={pickerValue ? undefined : "true"}
+      data-cardoor-field-scope={scope || undefined}
+      data-cardoor-field-kind="color"
+      data-custom={isCustomCssValue ? "true" : undefined}
+      data-empty={raw ? undefined : "true"}
+      data-open={isOpen ? "true" : undefined}
     >
-      <ColorPickerField
-        key={pickerKey}
-        value={pickerValue}
-        onChange={onPickerChange}
-        showOpacity
-        presets={BRAND_SWATCHES.map((swatch) => ({
-          hex: swatch.value,
-          label: swatch.name,
-        }))}
-      />
-
-      <div className="cardoor-color-field-raw">
-        <label htmlFor={rawId}>Raw CSS color</label>
-        <div className="cardoor-color-field-raw-row">
-          <input
-            id={rawId}
-            type="text"
-            placeholder="brand default, #006860, rgba(...), var(...)"
-            value={raw}
-            onChange={(event) => onChange(event.target.value)}
+      <div className="cardoor-color-field-summary">
+        <button
+          type="button"
+          aria-controls={panelId}
+          aria-expanded={isOpen}
+          aria-label={`Edit ${contextLabel} color. ${valueTitle}`}
+          className="cardoor-color-field-swatch-button"
+          onClick={() => setIsOpen((open) => !open)}
+          onPointerDown={(event) => event.stopPropagation()}
+          title={valueTitle}
+        >
+          <span
+            aria-hidden="true"
+            className="cardoor-color-field-swatch"
+            style={
+              {
+                "--cardoor-color-preview": previewColor || "transparent",
+              } as CSSProperties
+            }
           />
-          {raw ? (
-            <button type="button" onClick={() => onChange("")}>
-              Reset
-            </button>
-          ) : null}
-        </div>
-        {!pickerValue && raw ? (
-          <p>
-            Custom value preserved. Use the picker to replace it, or edit the raw
-            value directly.
-          </p>
+        </button>
+        <span className="cardoor-color-field-meta">
+          <span className="cardoor-color-field-label">{contextLabel}</span>
+          <span className="cardoor-color-field-value" title={valueTitle}>
+            {valueLabel}
+          </span>
+        </span>
+        {raw ? (
+          <button
+            type="button"
+            aria-label={`Reset ${contextLabel} to default`}
+            className="cardoor-color-field-reset"
+            onClick={() => onChange("")}
+            title={`Reset ${contextLabel} to default`}
+          >
+            Reset
+          </button>
         ) : null}
       </div>
+
+      {isOpen ? (
+        <div
+          id={panelId}
+          className="cardoor-color-field-panel"
+          onPointerDown={(event) => event.stopPropagation()}
+          style={
+            {
+              "--cardoor-color-preview": previewColor || "transparent",
+            } as CSSProperties
+          }
+        >
+          <ColorPickerField
+            key={pickerKey}
+            value={pickerValue}
+            onChange={onPickerChange}
+            showOpacity
+            presets={BRAND_SWATCHES.map((swatch) => ({
+              hex: swatch.value,
+              label: swatch.name,
+            }))}
+          />
+
+          {isCustomCssValue ? (
+            <div className="cardoor-color-field-raw">
+              <label htmlFor={rawId}>Custom CSS color</label>
+              <div className="cardoor-color-field-raw-row">
+                <input
+                  id={rawId}
+                  type="text"
+                  placeholder="var(--brand), transparent, color-mix(...)"
+                  value={raw}
+                  onChange={(event) => onChange(event.target.value)}
+                />
+              </div>
+              <p>
+                This value is valid CSS, but the visual picker cannot parse it.
+                Use the picker above to replace it with a normal hex or rgba
+                color.
+              </p>
+            </div>
+          ) : null}
+
+          <div className="cardoor-color-field-panel-actions">
+            <button
+              type="button"
+              className="cardoor-color-field-done"
+              onClick={() => setIsOpen(false)}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
+}
+
+function getDefaultColorPreview(label: string) {
+  const normalized = label.toLowerCase();
+
+  if (
+    normalized.includes("button text") ||
+    normalized.includes("button label") ||
+    normalized.includes("cta button label")
+  ) {
+    return { label: "white", value: "#ffffff" };
+  }
+
+  if (
+    normalized.includes("button background") ||
+    normalized.includes("navigation hover") ||
+    normalized.includes("accent") ||
+    normalized.includes("eyebrow") ||
+    normalized.includes("kicker") ||
+    normalized.includes("icon")
+  ) {
+    return { label: "brand teal", value: "#006860" };
+  }
+
+  if (
+    normalized.includes("navigation link") ||
+    normalized.includes("body") ||
+    normalized.includes("lede") ||
+    normalized.includes("supporting") ||
+    normalized.includes("default text")
+  ) {
+    return { label: "body text", value: "#495057" };
+  }
+
+  if (
+    normalized.includes("background") ||
+    normalized.includes("card") ||
+    normalized.includes("surface")
+  ) {
+    return { label: "surface", value: "#ffffff" };
+  }
+
+  if (normalized.includes("overlay")) {
+    return { label: "transparent", value: "rgba(15, 20, 25, 0.18)" };
+  }
+
+  if (normalized.includes("line")) {
+    return { label: "divider", value: "#ded7cd" };
+  }
+
+  return { label: "ink", value: "#0f1419" };
 }
 
 function parseCssColor(value: string): ColorValue | null {

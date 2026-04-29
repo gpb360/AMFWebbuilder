@@ -23,6 +23,8 @@ export function WhyCardoor({
 }: WhyCardoorProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
+  const whyItems = Array.isArray(items) ? items : [];
+
   return (
     <section id={sectionId || undefined} className="block why" style={appearanceStyle(appearance)}>
       <div className="container">
@@ -34,7 +36,7 @@ export function WhyCardoor({
           <p className="why-lede">{lede}</p>
         </div>
         <div className="why-grid">
-          {items.map((item, i) => (
+          {whyItems.map((item, i) => (
             <div key={i} className="why-item">
               <div className="why-stat">
                 <strong>{item.stat}</strong>

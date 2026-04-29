@@ -14,6 +14,8 @@ export type FAQProps = {
 export function FAQ({ kicker, title, titleSize, items, sectionId, appearance }: FAQProps) {
   const h2Style =
     titleSize && titleSize > 0 ? { fontSize: `${titleSize}px` } : undefined;
+  const faqItems = Array.isArray(items) ? items : [];
+
   return (
     <section id={sectionId || undefined} className="block faq" style={appearanceStyle(appearance)}>
       <div className="container faq-wrap">
@@ -22,7 +24,7 @@ export function FAQ({ kicker, title, titleSize, items, sectionId, appearance }: 
           <h2 style={h2Style}>{title}</h2>
         </div>
         <div className="faq-card">
-          {items.map((item, i) => (
+          {faqItems.map((item, i) => (
             <details key={i} className="faq-item" open={i === 0}>
               <summary>{item.question}</summary>
               <div className="faq-body">{item.answer}</div>

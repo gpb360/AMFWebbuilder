@@ -21,7 +21,7 @@ const DANGEROUS_URL_ATTRS =
 const STYLE_ATTRS = /\s+style\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi;
 
 export function sanitizeImportedHtml(raw: string) {
-  let html = raw.slice(0, 80_000);
+  let html = String(raw ?? "").slice(0, 80_000);
 
   html = html
     .replace(/<!doctype[^>]*>/gi, "")
@@ -53,7 +53,7 @@ export function sanitizeImportedHtml(raw: string) {
 }
 
 export function sanitizeImportedCss(raw: string) {
-  return raw
+  return String(raw ?? "")
     .slice(0, 80_000)
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/@import[^;]+;/gi, "")
@@ -222,7 +222,7 @@ function collapseWhitespace(text: string) {
 }
 
 function escapeHtml(value: string) {
-  return value
+  return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
